@@ -1,4 +1,4 @@
-# OpenTACOTable
+# ![alt text](assets/icons/favicon.svg)OpenTACOTable
 
 Plataforma web gratuita para consulta, comparação e montagem de planos alimentares personalizados com base oficial na **Tabela Brasileira de Composição de Alimentos (TACO)**, publicada pelo NEPA/UNICAMP.
 
@@ -33,6 +33,10 @@ A aplicação funciona inteiramente no navegador com **HTML5, CSS3 e JavaScript 
    - Geração de documento multipágina estilizado via **jsPDF** + **jsPDF-AutoTable**, com cabeçalho da marca, dados pessoais, resumo diário, tabelas por refeição e rodapé com fonte TACO e aviso de estimativa.
    - Valores ausentes ou especiais **nunca** são exportados como zero.
 
+5. **Tour guiado pela plataforma**
+   - Botão **Tour** no cabeçalho que guia novos usuários por 10 etapas interativas com destaque visual (*spotlight*), navegando automaticamente por Pesquisa, Filtros, Detalhes, Comparação, Planos Alimentares, Gráficos, Refeições, Exportação em PDF e Planos Salvos.
+   - Suporte a navegação por teclado (`←`, `→`, `Esc`) e layout adaptado para dispositivos móveis.
+
 ---
 
 ## Estrutura do projeto
@@ -59,6 +63,7 @@ OpenTacoTable/
 │   ├── nutrition-calculator.js
 │   ├── storage.js
 │   ├── pdf-export.js
+│   ├── tour.js
 │   └── utils.js
 ├── data/
 │   ├── taco.json

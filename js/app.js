@@ -3,7 +3,7 @@
  */
 
 import { getMetadata, loadDatabase } from './database.js';
-import { initSearchView } from './search.js';
+import { focusSearchInput, initSearchView } from './search.js';
 import { initComparisonView, setComparisonFood } from './comparison.js';
 import {
   addFoodToActivePlan,
@@ -11,6 +11,7 @@ import {
   renderPlanEditor,
   renderSavedPlans,
 } from './meal-plan.js';
+import { initTour, startTour } from './tour.js';
 import { escapeHtml, showToast } from './utils.js';
 
 const VIEWS = {
@@ -50,6 +51,12 @@ async function bootstrap() {
   // About TACO button
   document.getElementById('open-about-btn')?.addEventListener('click', openAboutModal);
 
+  // Guided tour button
+  document.getElementById('start-tour-btn')?.addEventListener('click', () => {
+    if (loadingEl && !loadingEl.classList.contains('hidden')) return;
+    startTour();
+  });
+
   // Hash navigation support
   window.addEventListener('hashchange', () => {
     const target = viewFromHash(window.location.hash);
@@ -86,6 +93,17 @@ async function bootstrap() {
       onNavigate: (view) => navigateTo(view),
       openModal,
       closeModal,
+    });
+
+    initTour({
+      navigateTo,
+      getCurrentView: () => currentView,
+      closeMobileMenu: () => {
+        navEl?.classList.remove('open');
+        navBtn?.setAttribute('aria-expanded', 'false');
+      },
+      closeModal,
+      focusSearch: focusSearchInput,
     });
 
     loadingEl?.classList.add('hidden');
