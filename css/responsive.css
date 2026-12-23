@@ -81,7 +81,17 @@
   }
 
   .hero-search {
-    padding: 2rem 0 1.75rem;
+    padding: 2.25rem 0 2rem;
+    background-image:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(244, 249, 245, 0.72) 100%),
+      url('../assets/images/hero-bg.jpg');
+    background-position: center bottom;
+  }
+
+  .page-header {
+    background-image:
+      linear-gradient(90deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.82) 72%, rgba(239, 247, 240, 0.45) 100%),
+      url('../assets/images/section-bg.jpg');
   }
 
   .search-box-primary {

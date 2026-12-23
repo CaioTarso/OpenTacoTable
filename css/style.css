@@ -79,6 +79,10 @@ body {
   line-height: 1.55;
   color: var(--text-primary);
   background-color: var(--bg-secondary);
+  background-image:
+    radial-gradient(ellipse 70% 45% at 100% 0%, rgba(216, 240, 220, 0.35) 0%, transparent 70%),
+    radial-gradient(ellipse 65% 45% at 0% 100%, rgba(216, 240, 220, 0.28) 0%, transparent 70%);
+  background-attachment: fixed;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -324,9 +328,17 @@ img, svg {
 
 /* Search Hero */
 .hero-search {
-  background: linear-gradient(180deg, var(--bg-main) 0%, var(--green-tint) 100%);
+  position: relative;
+  background-color: var(--green-tint);
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.58) 0%, rgba(244, 249, 245, 0.42) 60%, rgba(239, 247, 240, 0.72) 100%),
+    radial-gradient(ellipse 58% 68% at 50% 48%, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0) 100%),
+    url('../assets/images/hero-bg.jpg');
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
   border-bottom: 1px solid var(--border-color);
-  padding: 2.75rem 0 2.5rem;
+  padding: 3.5rem 0 3.25rem;
 }
 
 .hero-content {
@@ -430,9 +442,16 @@ img, svg {
 
 /* Section Headers (Compare, Meal Plan, Saved) */
 .page-header {
-  background: var(--bg-main);
+  position: relative;
+  background-color: var(--bg-main);
+  background-image:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.82) 52%, rgba(239, 247, 240, 0.18) 100%),
+    url('../assets/images/section-bg.jpg');
+  background-size: cover;
+  background-position: right center;
+  background-repeat: no-repeat;
   border-bottom: 1px solid var(--border-color);
-  padding: 2rem 0 1.75rem;
+  padding: 2.25rem 0 2rem;
   margin-bottom: 1.75rem;
 }
 
