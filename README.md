@@ -1,4 +1,4 @@
-# <img src="assets/icons/favicon.svg" alt="Logo OpenTACOTable" width="32" height="32" align="center" /> OpenTACOTable
+# <img src="assets/icons/favicon.svg" alt="Logo OpenTACOTable" width="28" height="28" align="middle" style="vertical-align: middle;" /> OpenTACOTable
 
 Plataforma web gratuita para consulta, comparação e montagem de planos alimentares personalizados com base oficial na **Tabela Brasileira de Composição de Alimentos (TACO)**, publicada pelo NEPA/UNICAMP.
 
