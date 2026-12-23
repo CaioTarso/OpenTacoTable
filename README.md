@@ -117,25 +117,7 @@ node --test tests/nutrition-calculator.test.mjs
 
 ---
 
-## Deploy na Vercel
 
-O projeto é um site estático puro e está pronto para publicação direta na Vercel (já acompanha `vercel.json`):
-
-1. Envie o repositório para o GitHub, GitLab ou Bitbucket.
-2. No painel da [Vercel](https://vercel.com/), clique em **Add New… → Project** e importe o repositório.
-3. Configure como projeto estático padrão:
-   - **Framework Preset:** `Other`
-   - **Build Command:** *(em branco)*
-   - **Output Directory:** `.` (raiz)
-4. Clique em **Deploy**.
-
-Ou via CLI:
-
-```bash
-npx vercel --prod
-```
-
----
 
 ## Aviso legal
 
