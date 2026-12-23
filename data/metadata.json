@@ -1,0 +1,54 @@
+{
+  "title": "Tabela Brasileira de Composição de Alimentos (TACO)",
+  "institution": "Núcleo de Estudos e Pesquisas em Alimentação (NEPA) — Universidade Estadual de Campinas (UNICAMP)",
+  "edition": "4ª edição revisada e ampliada",
+  "year": 2011,
+  "city": "Campinas, SP",
+  "total_foods": 597,
+  "total_categories": 15,
+  "reference_grams": 100,
+  "basis": "100 g de parte comestível do alimento",
+  "bibliographic_reference": "NEPA/UNICAMP. Tabela brasileira de composição de alimentos – TACO. 4. ed. rev. e ampl. Campinas: NEPA-UNICAMP, 2011. 161 p.",
+  "source_url": "https://www.nepa.unicamp.br/taco/contar/Taco_4a_edicao_2011.xls?arquivo=1",
+  "conversion_sources": [
+    "https://github.com/brolesi/taco (data/processed/taco/taco_composicao.csv, taco_acidos_graxos.csv, taco_aminoacidos.csv)",
+    "https://github.com/marcelosanto/tabela_taco (TACO.json — utilizado exclusivamente para preservar os marcadores especiais NA, Tr e * onde ausentes no CSV)"
+  ],
+  "incorporated_at": "2026-12-23",
+  "special_values": {
+    "Tr": "Traço: nutriente presente em quantidade abaixo do limite de quantificação.",
+    "NA": "Não aplicável ao alimento.",
+    "*": "Valor em reavaliação na publicação original da TACO.",
+    "null": "Não analisado / não determinado / indisponível."
+  },
+  "data_notes": [
+    "Todos os valores numéricos foram preservados sem arredondamento.",
+    "Os 4 registros com carboidrato calculado por diferença levemente negativo na planilha original (#288, #322, #337, #400) foram preservados exatamente como publicados.",
+    "No registro #373 (Carne, bovina, paleta, com gordura, crua), o valor de piridoxina apresentou erro de digitação (,0,02) na planilha original e foi mantido como indisponível (null) para evitar suposições.",
+    "Nomes de alimentos e categorias foram normalizados apenas para remover espaços duplos internos (ex.: \"Coco,  verde, cru\")."
+  ],
+  "categories": [
+    "Alimentos preparados",
+    "Bebidas (alcoólicas e não alcoólicas)",
+    "Carnes e derivados",
+    "Cereais e derivados",
+    "Frutas e derivados",
+    "Gorduras e óleos",
+    "Leguminosas e derivados",
+    "Leite e derivados",
+    "Miscelâneas",
+    "Nozes e sementes",
+    "Outros alimentos industrializados",
+    "Ovos e derivados",
+    "Pescados e frutos do mar",
+    "Produtos açucarados",
+    "Verduras, hortaliças e derivados"
+  ],
+  "nutrient_counts": {
+    "core": 26,
+    "fatty_acids": 22,
+    "amino_acids": 18,
+    "foods_with_fatty_acids": 423,
+    "foods_with_amino_acids": 26
+  }
+}

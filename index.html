@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OpenTACOTable — Consulta, Comparação e Planos Alimentares (TACO)</title>
+  <meta name="description" content="Plataforma gratuita para consultar, comparar alimentos e montar planos alimentares personalizados com base oficial na Tabela Brasileira de Composição de Alimentos (TACO — NEPA/UNICAMP).">
+  <link rel="icon" type="image/svg+xml" href="./assets/icons/favicon.svg">
+
+  <!-- Google Fonts: Merriweather & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="./css/components.css">
+  <link rel="stylesheet" href="./css/responsive.css">
+
+  <!-- PDF Generation (jsPDF + AutoTable) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#pesquisar" class="brand" data-nav="search" aria-label="OpenTACOTable — Página inicial">
+        <img src="./assets/icons/logo.svg" alt="" class="brand-mark" width="34" height="34">
+        <span class="brand-text">
+          <span class="brand-name">Open<span>TACO</span>Table</span>
+          <span class="brand-subtitle">Base oficial NEPA / UNICAMP</span>
+        </span>
+      </a>
+
+      <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Abrir menu de navegação" aria-expanded="false" aria-controls="main-nav">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+
+      <nav class="main-nav" id="main-nav" aria-label="Navegação principal">
+        <button type="button" class="nav-btn active" data-nav="search" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          Pesquisar
+        </button>
+        <button type="button" class="nav-btn" data-nav="compare">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 3h5v5"></path>
+            <path d="M4 20L21 3"></path>
+            <path d="M21 16v5h-5"></path>
+            <path d="M15 15l6 6"></path>
+            <path d="M4 4l5 5"></path>
+          </svg>
+          Comparar
+        </button>
+        <button type="button" class="nav-btn" data-nav="plan">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+            <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+            <path d="M9 14l2 2 4-4"></path>
+          </svg>
+          Planos Alimentares
+        </button>
+        <button type="button" class="nav-btn" data-nav="saved">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+          </svg>
+          Salvos
+          <span class="nav-badge" id="saved-count-badge">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="site-main">
+    <div id="app-loading" class="app-loading">
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Carregando base oficial da Tabela TACO…</p>
+    </div>
+
+    <!-- View 1: Search -->
+    <section id="view-search" class="view-section hidden" aria-label="Pesquisa de alimentos"></section>
+
+    <!-- View 2: Compare -->
+    <section id="view-compare" class="view-section hidden" aria-label="Comparação nutricional"></section>
+
+    <!-- View 3: Meal Plan Editor -->
+    <section id="view-plan" class="view-section hidden" aria-label="Meus planos alimentares"></section>
+
+    <!-- View 4: Saved Plans -->
+    <section id="view-saved" class="view-section hidden" aria-label="Planos salvos"></section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>OpenTACOTable</strong>
+        <p>Fonte dos dados: Tabela Brasileira de Composição de Alimentos (TACO), 4ª edição revisada e ampliada — NEPA/UNICAMP (2011). Todos os planos alimentares permanecem salvos localmente no seu navegador.</p>
+      </div>
+      <div class="footer-links">
+        <button type="button" class="footer-link-btn" id="open-about-btn">Sobre a base TACO</button>
+        <button type="button" class="footer-link-btn" data-nav="saved">Meus planos salvos</button>
+      </div>
+      <p class="footer-disclaimer">Aviso: Os valores apresentados são informativos e calculados a partir da composição média publicada pela TACO (por 100 g de parte comestível) e das quantidades informadas pelo usuário. Esta plataforma não realiza recomendações nutricionais, cálculos de gasto energético ou avaliações clínicas.</p>
+    </div>
+  </footer>
+
+  <!-- Dynamic Modals Root -->
+  <div id="modal-root"></div>
+
+  <!-- Toasts Root -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
