@@ -564,3 +564,54 @@ img, svg {
   font-size: 0.75rem;
   color: var(--text-tertiary);
 }
+
+.footer-author {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.footer-author-text strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.footer-email {
+  color: var(--green-dark);
+  font-weight: 600;
+}
+
+.footer-social {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.footer-social-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.38rem 0.75rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-secondary);
+  color: var(--green-dark);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.footer-social-link:hover {
+  background: var(--green-secondary);
+  border-color: var(--green-dark);
+  text-decoration: none;
+}
