@@ -54,10 +54,7 @@ function renderShell() {
   containerEl.innerHTML = `
     <div class="hero-search">
       <div class="container hero-content">
-        <div class="hero-eyebrow">
-          <span class="hero-eyebrow-dot" aria-hidden="true"></span>
-          <span>${escapeHtml(meta?.edition || '4ª edição')} · ${escapeHtml(String(meta?.year || '2011'))}</span>
-        </div>
+      
         <h1 class="hero-title">Consulte a composição real dos <em>alimentos brasileiros</em></h1>
         <p class="hero-description">Pesquise rapidamente os nutrientes oficiais da Tabela TACO (NEPA/UNICAMP) por 100 g de parte comestível, sem cadastro e direto no navegador.</p>
 
@@ -325,8 +322,8 @@ function buildCardsHtml(foods) {
 
 function buildTableHtml(foods) {
   return `
-    <div class="table-wrap">
-      <table class="data-table">
+    <div class="table-wrap search-table-wrap">
+      <table class="data-table search-table">
         <thead>
           <tr>
             <th>Alimento (por 100 g)</th>
@@ -344,18 +341,18 @@ function buildTableHtml(foods) {
               const n = food.nutrients;
               return `
                 <tr>
-                  <td>
+                  <td class="search-table-name">
                     <button type="button" class="table-food-name" data-action="details" data-id="${escapeHtml(food.id)}">
                       ${escapeHtml(food.name)}
                     </button>
                     <span class="table-food-sub">${escapeHtml(food.category)}${food.preparation ? ` · ${escapeHtml(capitalize(food.preparation))}` : ''} · TACO #${food.taco_id}</span>
                   </td>
-                  <td class="num"><strong>${formatRawValueHtml(n.energy_kcal, 'kcal', 1)}</strong></td>
-                  <td class="num">${formatRawValueHtml(n.carbohydrates_g, '', 1)}</td>
-                  <td class="num">${formatRawValueHtml(n.protein_g, '', 1)}</td>
-                  <td class="num">${formatRawValueHtml(n.lipids_g, '', 1)}</td>
-                  <td class="num">${formatRawValueHtml(n.fiber_g, '', 1)}</td>
-                  <td class="num">
+                  <td class="num" data-label="Calorias"><strong>${formatRawValueHtml(n.energy_kcal, 'kcal', 1)}</strong></td>
+                  <td class="num" data-label="Carb.">${formatRawValueHtml(n.carbohydrates_g, '', 1)}</td>
+                  <td class="num" data-label="Prot.">${formatRawValueHtml(n.protein_g, '', 1)}</td>
+                  <td class="num" data-label="Lip.">${formatRawValueHtml(n.lipids_g, '', 1)}</td>
+                  <td class="num" data-label="Fibras">${formatRawValueHtml(n.fiber_g, '', 1)}</td>
+                  <td class="num search-table-actions-cell">
                     <div class="item-actions-cell">
                       <button type="button" class="btn btn-ghost btn-sm" data-action="compare" data-id="${escapeHtml(food.id)}">Comparar</button>
                       <button type="button" class="btn btn-secondary btn-sm" data-action="details" data-id="${escapeHtml(food.id)}">Ver</button>

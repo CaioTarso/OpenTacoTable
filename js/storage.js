@@ -152,10 +152,9 @@ export function upsertPlan(plan, storage = getDefaultStorage()) {
 
   const idx = plans.findIndex((p) => p.id === cleanPlan.id);
   if (idx >= 0) {
-    plans[idx] = cleanPlan;
-  } else {
-    plans.unshift(cleanPlan);
+    plans.splice(idx, 1);
   }
+  plans.unshift(cleanPlan);
 
   const saved = saveAllPlans(plans, storage);
   return { ok: saved.ok, plan: cleanPlan, plans, error: saved.error };

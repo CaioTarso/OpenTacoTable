@@ -35,6 +35,8 @@ let activePlan = createEmptyPlan();
 let hasPersistedActive = false;
 let planContainerEl = null;
 let savedContainerEl = null;
+let openEmptyMeals = new Set();
+let personDetailsOpen = false;
 let callbacks = {
   onSavedCountChange: null,
   onNavigate: null,
@@ -51,6 +53,8 @@ export function initMealPlanViews(planEl, savedEl, cbs = {}) {
 
   // Load most recently updated plan if any exists; otherwise start with fresh empty template
   const loaded = loadPlans();
+  openEmptyMeals = new Set();
+  personDetailsOpen = false;
   if (loaded.ok && loaded.plans.length > 0) {
     activePlan = structuredClone(loaded.plans[0]);
     hasPersistedActive = true;
@@ -108,7 +112,8 @@ export function addFoodToActivePlan(food) {
         const meal = activePlan.meals.find((m) => m.id === mealId);
         if (!meal) return;
         meal.items.push({ id: generateId('item'), foodId: food.id, grams });
-        scheduleAutoSave();
+        openEmptyMeals.delete(meal.id);
+        scheduleAutoSave({ immediate: true });
         renderPlanEditor();
         callbacks.closeModal();
         showToast(`${food.name} (${grams} g) adicionado em ${meal.name}.`, 'success');
@@ -131,23 +136,17 @@ function setAutoSaveLabel(text, isError = false) {
   el.style.color = isError ? 'var(--status-error-text)' : '';
 }
 
-function persistNow({ requireName = false, silent = false } = {}) {
-  const name = (activePlan.person?.name || '').trim();
-  if (!name) {
-    if (requireName) {
-      const errEl = planContainerEl?.querySelector('#person-name-error');
-      if (errEl) errEl.textContent = 'Informe o nome completo para salvar este plano.';
-      planContainerEl?.querySelector('#person-name')?.focus();
-      showToast('Preencha o nome completo para identificar e salvar o plano.', 'warn');
-    } else {
-      setAutoSaveLabel('Informe o nome completo para salvar automaticamente');
-    }
-    return false;
+function getAutoSaveLabel() {
+  if (!hasPersistedActive) {
+    return 'As alterações são salvas automaticamente neste navegador';
   }
+  const hasName = Boolean((activePlan.person?.name || '').trim());
+  return hasName
+    ? 'Salvo automaticamente no navegador'
+    : 'Rascunho salvo automaticamente no navegador';
+}
 
-  const errEl = planContainerEl?.querySelector('#person-name-error');
-  if (errEl) errEl.textContent = '';
-
+function persistNow({ silent = false } = {}) {
   const res = upsertPlan(activePlan);
   if (!res.ok) {
     setAutoSaveLabel(res.error || 'Erro ao salvar localmente', true);
@@ -159,28 +158,48 @@ function persistNow({ requireName = false, silent = false } = {}) {
   activePlan.updatedAt = res.plan.updatedAt;
   hasPersistedActive = true;
   notifySavedCount(res.plans.length);
-  setAutoSaveLabel('Salvo automaticamente no navegador');
+  setAutoSaveLabel(getAutoSaveLabel());
   renderSavedPlans();
   if (!silent) showToast('Plano salvo localmente com sucesso.', 'success');
   return true;
 }
 
-function scheduleAutoSave() {
+function flushPendingAutoSave() {
+  if (!autoSaveTimer) return;
   clearTimeout(autoSaveTimer);
-  const name = (activePlan.person?.name || '').trim();
-  if (!name) {
-    setAutoSaveLabel('Preencha o nome completo para ativar o salvamento automático');
+  autoSaveTimer = null;
+  persistNow({ silent: true });
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushPendingAutoSave);
+  window.addEventListener('beforeunload', flushPendingAutoSave);
+}
+
+function scheduleAutoSave({ immediate = false } = {}) {
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = null;
+
+  if (immediate) {
+    persistNow({ silent: true });
     return;
   }
+
   setAutoSaveLabel('Salvando alterações…');
   autoSaveTimer = setTimeout(() => {
-    persistNow({ requireName: false, silent: true });
+    autoSaveTimer = null;
+    persistNow({ silent: true });
   }, 350);
 }
 
 export function startNewPlan() {
+  flushPendingAutoSave();
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = null;
   activePlan = createEmptyPlan();
   hasPersistedActive = false;
+  openEmptyMeals = new Set();
+  personDetailsOpen = false;
   renderPlanEditor();
   if (callbacks.onNavigate) callbacks.onNavigate('plan');
   planContainerEl?.querySelector('#person-name')?.focus();
@@ -216,61 +235,17 @@ export function renderPlanEditor() {
     </div>
 
     <div class="container plan-layout">
-      <div class="notice-banner notice-info" style="margin-bottom:0;">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-        </svg>
-        <span><strong>Privacidade local:</strong> seus planos ficam armazenados apenas no navegador deste dispositivo (LocalStorage). Nenhum dado é enviado a servidores externos. Limpar os dados do navegador pode apagar seus planos — utilize a exportação em PDF para guardar uma cópia.</span>
-      </div>
-
       <div class="plan-topbar">
         <div class="autosave-indicator">
           <span class="autosave-dot" aria-hidden="true"></span>
-          <span id="autosave-status">${hasPersistedActive ? 'Salvo automaticamente no navegador' : 'Preencha o nome completo para ativar o salvamento automático'}</span>
+          <span id="autosave-status">${escapeHtml(getAutoSaveLabel())}</span>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" id="goto-saved-btn">Ver planos salvos</button>
       </div>
 
-      <!-- Person Form -->
-      <div class="card card-padded">
-        <h2 class="section-title" style="margin-bottom:1rem;">Dados da pessoa</h2>
-        <div class="person-form-grid">
-          <div class="form-field span-2">
-            <label for="person-name">Nome completo <span class="req">*</span></label>
-            <input type="text" id="person-name" class="input-field" placeholder="Ex.: Maria Oliveira" value="${escapeHtml(p.name)}" required>
-            <span class="field-error" id="person-name-error" role="alert"></span>
-          </div>
-          <div class="form-field">
-            <label for="person-age">Idade <span class="opt">(opcional)</span></label>
-            <input type="number" id="person-age" class="input-field" min="0" max="130" placeholder="Ex.: 32" value="${escapeHtml(String(p.age))}">
-          </div>
-          <div class="form-field">
-            <label for="person-sex">Sexo <span class="opt">(opcional)</span></label>
-            <select id="person-sex" class="select-field">
-              <option value="" ${!p.sex ? 'selected' : ''}>Não informado</option>
-              <option value="Feminino" ${p.sex === 'Feminino' ? 'selected' : ''}>Feminino</option>
-              <option value="Masculino" ${p.sex === 'Masculino' ? 'selected' : ''}>Masculino</option>
-              <option value="Outro" ${p.sex === 'Outro' ? 'selected' : ''}>Outro</option>
-            </select>
-          </div>
-          <div class="form-field">
-            <label for="person-weight">Peso em kg <span class="opt">(opcional)</span></label>
-            <input type="number" id="person-weight" class="input-field" min="0" max="500" step="0.1" placeholder="Ex.: 68,5" value="${escapeHtml(String(p.weightKg))}">
-          </div>
-          <div class="form-field">
-            <label for="person-height">Altura em cm <span class="opt">(opcional)</span></label>
-            <input type="number" id="person-height" class="input-field" min="0" max="300" step="1" placeholder="Ex.: 170" value="${escapeHtml(String(p.heightCm))}">
-          </div>
-          <div class="form-field span-2">
-            <label for="person-notes">Observações <span class="opt">(opcional)</span></label>
-            <input type="text" id="person-notes" class="input-field" placeholder="Anotações gerais sobre o plano" value="${escapeHtml(p.notes)}">
-          </div>
-        </div>
+      <div id="plan-totals-summary" class="plan-summary-bar" aria-label="Totais diários do plano">
+        ${buildCompactTotalsHtml(calc)}
       </div>
-
-      <!-- Dynamic Dashboard Container (updated cleanly without losing input focus) -->
-      <div id="plan-dashboard-area">${buildDashboardHtml(calc)}</div>
 
       <!-- Meals Section -->
       <div class="meals-header">
@@ -283,6 +258,59 @@ export function renderPlanEditor() {
       <div id="meals-list" style="display:grid;gap:1.1rem;">
         ${activePlan.meals.map((meal, idx) => buildMealCardHtml(meal, idx, activePlan.meals.length, calc.meals[idx])).join('')}
       </div>
+
+      <div class="notice-banner notice-info" style="margin-bottom:0;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <span><strong>Privacidade local:</strong> seus planos ficam armazenados apenas no navegador deste dispositivo (LocalStorage). Nenhum dado é enviado a servidores externos. Limpar os dados do navegador pode apagar seus planos — utilize a exportação em PDF para guardar uma cópia.</span>
+      </div>
+
+      <!-- Collapsible Person Form -->
+      <details class="card plan-person-details" id="plan-person-details"${personDetailsOpen ? ' open' : ''}>
+        <summary>
+          <span class="person-details-title">Dados da pessoa</span>
+          <span class="person-details-hint">Recolhível · nome obrigatório apenas para exportar o PDF</span>
+        </summary>
+        <div class="card-padded person-details-body">
+          <div class="person-form-grid">
+            <div class="form-field span-2">
+              <label for="person-name">Nome completo <span class="opt">(obrigatório apenas para o PDF)</span></label>
+              <input type="text" id="person-name" class="input-field" placeholder="Ex.: Maria Oliveira" value="${escapeHtml(p.name)}">
+              <span class="field-error" id="person-name-error" role="alert"></span>
+            </div>
+            <div class="form-field">
+              <label for="person-age">Idade <span class="opt">(opcional)</span></label>
+              <input type="number" id="person-age" class="input-field" min="0" max="130" placeholder="Ex.: 32" value="${escapeHtml(String(p.age))}">
+            </div>
+            <div class="form-field">
+              <label for="person-sex">Sexo <span class="opt">(opcional)</span></label>
+              <select id="person-sex" class="select-field">
+                <option value="" ${!p.sex ? 'selected' : ''}>Não informado</option>
+                <option value="Feminino" ${p.sex === 'Feminino' ? 'selected' : ''}>Feminino</option>
+                <option value="Masculino" ${p.sex === 'Masculino' ? 'selected' : ''}>Masculino</option>
+                <option value="Outro" ${p.sex === 'Outro' ? 'selected' : ''}>Outro</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="person-weight">Peso em kg <span class="opt">(opcional)</span></label>
+              <input type="number" id="person-weight" class="input-field" min="0" max="500" step="0.1" placeholder="Ex.: 68,5" value="${escapeHtml(String(p.weightKg))}">
+            </div>
+            <div class="form-field">
+              <label for="person-height">Altura em cm <span class="opt">(opcional)</span></label>
+              <input type="number" id="person-height" class="input-field" min="0" max="300" step="1" placeholder="Ex.: 170" value="${escapeHtml(String(p.heightCm))}">
+            </div>
+            <div class="form-field span-2">
+              <label for="person-notes">Observações <span class="opt">(opcional)</span></label>
+              <input type="text" id="person-notes" class="input-field" placeholder="Anotações gerais sobre o plano" value="${escapeHtml(p.notes)}">
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- Dynamic Dashboard Container (updated cleanly without losing input focus) -->
+      <div id="plan-dashboard-area">${buildDashboardHtml(calc)}</div>
     </div>
   `;
 
@@ -290,10 +318,19 @@ export function renderPlanEditor() {
   bindPersonFormEvents();
   bindMealEvents();
   bindDashboardTableJump();
+
+  const detailsEl = planContainerEl.querySelector('#plan-person-details');
+  detailsEl?.addEventListener('toggle', () => {
+    personDetailsOpen = detailsEl.open;
+  });
 }
 
 function updateDashboardOnly() {
   const calc = calculateMealPlan(activePlan, getFoodById);
+  const summary = planContainerEl?.querySelector('#plan-totals-summary');
+  if (summary) {
+    summary.innerHTML = buildCompactTotalsHtml(calc);
+  }
   const dash = planContainerEl?.querySelector('#plan-dashboard-area');
   if (dash) {
     dash.innerHTML = buildDashboardHtml(calc);
@@ -323,37 +360,42 @@ function updateDashboardOnly() {
   });
 }
 
-function buildDashboardHtml(calc) {
+function buildCompactTotalsHtml(calc) {
   const t = calc.totals;
-  const kpis = [
-    { key: 'energy_kcal', label: 'Calorias totais', unit: 'kcal', decimals: 1, highlight: true },
-    { key: 'carbohydrates_g', label: 'Carboidratos', unit: 'g', decimals: 1 },
-    { key: 'protein_g', label: 'Proteínas', unit: 'g', decimals: 1 },
-    { key: 'lipids_g', label: 'Lipídios', unit: 'g', decimals: 1 },
+  const items = [
+    { key: 'energy_kcal', label: 'Calorias', unit: 'kcal', decimals: 1, highlight: true },
+    { key: 'carbohydrates_g', label: 'Carb.', unit: 'g', decimals: 1 },
+    { key: 'protein_g', label: 'Prot.', unit: 'g', decimals: 1 },
+    { key: 'lipids_g', label: 'Lip.', unit: 'g', decimals: 1 },
     { key: 'fiber_g', label: 'Fibras', unit: 'g', decimals: 1 },
   ];
 
-  const kpiCardsHtml = kpis
-    .map((k) => {
-      const r = t[k.key];
-      const hasNote = r.status !== 'numeric' || r.naCount > 0;
-      return `
-        <div class="kpi-card ${k.highlight ? 'highlight' : ''}">
-          <div class="kpi-label">${escapeHtml(k.label)}</div>
-          <div class="kpi-value">
-            ${formatCalcValueHtml(r, '', k.decimals)}
-            ${r.status === 'numeric' || r.status === 'partial' ? `<span class="kpi-unit">${escapeHtml(k.unit)}</span>` : ''}
-          </div>
-          <div class="kpi-meta">${hasNote ? escapeHtml(describeCalcStatus(r)) : `${calc.totalItems} ${calc.totalItems === 1 ? 'alimento' : 'alimentos'}`}</div>
-        </div>
-      `;
-    })
-    .join('');
+  return `
+    <div class="plan-summary-inner">
+      <span class="plan-summary-caption">Total do dia</span>
+      <div class="plan-summary-items">
+        ${items
+          .map(
+            (item) => `
+            <div class="plan-summary-item${item.highlight ? ' highlight' : ''}">
+              <span class="lbl">${escapeHtml(item.label)}</span>
+              <span class="val">${formatCalcValueHtml(t[item.key], item.unit, item.decimals)}</span>
+            </div>
+          `
+          )
+          .join('')}
+      </div>
+    </div>
+  `;
+}
+
+function buildDashboardHtml(calc) {
+  if (calc.totalItems === 0) return '';
+  const t = calc.totals;
 
   return `
-    <div style="display:grid;gap:1rem;">
-      <div class="kpi-grid">${kpiCardsHtml}</div>
-
+    <div class="plan-dashboard">
+      <h2 class="section-title">Resumo nutricional</h2>
       <div class="charts-grid">
         <div class="card card-padded chart-card">
           <h3>Distribuição de Macronutrientes</h3>
@@ -519,7 +561,7 @@ function buildMealFooterRowHtml(totals, totalGrams) {
 function buildMealCardHtml(meal, mealIndex, totalMeals, mealRes) {
   const rowsHtml =
     mealRes.items.length === 0
-      ? `<div class="meal-empty-row">Nenhum alimento adicionado nesta refeição. Use o campo abaixo para pesquisar na TACO.</div>`
+      ? `<div class="meal-empty-row">Esta refeição ainda não tem alimentos. Preencha o formulário abaixo para adicionar o primeiro.</div>`
       : `
         <div class="meal-table-wrap">
           <table class="data-table">
@@ -581,8 +623,11 @@ function buildMealCardHtml(meal, mealIndex, totalMeals, mealRes) {
         </div>
       `;
 
+  const isEmpty = mealRes.items.length === 0;
+  const isOpen = !isEmpty || openEmptyMeals.has(meal.id);
+
   return `
-    <article class="meal-card" id="meal-${escapeHtml(meal.id)}" data-meal-card="${escapeHtml(meal.id)}">
+    <article class="meal-card${isEmpty && !isOpen ? ' is-collapsed' : ''}" id="meal-${escapeHtml(meal.id)}" data-meal-card="${escapeHtml(meal.id)}">
       <div class="meal-card-header">
         <div class="meal-title-wrap">
           <label for="meal-name-${escapeHtml(meal.id)}" class="sr-only">Nome da refeição</label>
@@ -590,32 +635,83 @@ function buildMealCardHtml(meal, mealIndex, totalMeals, mealRes) {
           <span class="badge badge-category tabular-nums" data-meal-kcal-badge>${formatCalcValueHtml(mealRes.totals.energy_kcal, 'kcal', 1)}</span>
         </div>
         <div class="meal-header-actions">
+          ${
+            isEmpty
+              ? `<button type="button" class="btn btn-secondary btn-sm" data-toggle-meal="${escapeHtml(meal.id)}" aria-expanded="${isOpen}" aria-controls="meal-content-${escapeHtml(meal.id)}">${isOpen ? 'Recolher' : 'Abrir'}</button>`
+              : ''
+          }
           <button type="button" class="btn btn-ghost btn-icon" data-move-meal="up" data-meal-id="${escapeHtml(meal.id)}" title="Mover refeição para cima" aria-label="Mover refeição para cima" ${mealIndex === 0 ? 'disabled' : ''}>↑</button>
           <button type="button" class="btn btn-ghost btn-icon" data-move-meal="down" data-meal-id="${escapeHtml(meal.id)}" title="Mover refeição para baixo" aria-label="Mover refeição para baixo" ${mealIndex === totalMeals - 1 ? 'disabled' : ''}>↓</button>
           <button type="button" class="btn btn-ghost btn-sm" data-remove-meal="${escapeHtml(meal.id)}" title="Remover refeição">Remover</button>
         </div>
       </div>
 
-      <div class="meal-body">${rowsHtml}</div>
+      ${
+        isOpen
+          ? `
+        <div class="meal-content" id="meal-content-${escapeHtml(meal.id)}">
+          <div class="meal-body">${rowsHtml}</div>
 
-      <div class="meal-add-bar">
-        <div class="food-picker" data-meal-picker="${escapeHtml(meal.id)}">
-          <label for="meal-search-${escapeHtml(meal.id)}" class="sr-only">Adicionar alimento em ${escapeHtml(meal.name)}</label>
-          <input
-            type="search"
-            id="meal-search-${escapeHtml(meal.id)}"
-            class="input-field food-picker-input"
-            placeholder="+ Buscar alimento da TACO para adicionar em ${escapeHtml(meal.name)}…"
-            autocomplete="off"
-          >
-          <div class="food-picker-dropdown hidden" id="meal-dropdown-${escapeHtml(meal.id)}" role="listbox"></div>
+          <div class="meal-add-panel" data-meal-picker="${escapeHtml(meal.id)}">
+            <div class="meal-add-panel-head">
+              <h3 class="meal-add-title">Adicionar alimento</h3>
+              <p class="meal-add-subtitle">Siga os passos: busque na TACO, selecione o alimento, informe a quantidade em gramas e clique em adicionar.</p>
+            </div>
+            <div class="meal-add-form">
+              <div class="form-field meal-add-food-field">
+                <label for="meal-search-${escapeHtml(meal.id)}">
+                  <span class="step-badge" aria-hidden="true">1</span>
+                  Buscar e selecionar alimento
+                </label>
+                <div class="food-picker">
+                  <input
+                    type="search"
+                    id="meal-search-${escapeHtml(meal.id)}"
+                    class="input-field food-picker-input"
+                    placeholder="Ex.: arroz, feijão, banana…"
+                    autocomplete="off"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-controls="meal-dropdown-${escapeHtml(meal.id)}"
+                  >
+                  <div class="food-picker-dropdown hidden" id="meal-dropdown-${escapeHtml(meal.id)}" role="listbox" aria-label="Alimentos encontrados na TACO"></div>
+                </div>
+              </div>
+              <div class="form-field meal-add-grams-field">
+                <label for="meal-add-grams-${escapeHtml(meal.id)}">
+                  <span class="step-badge" aria-hidden="true">2</span>
+                  Quantidade em gramas
+                </label>
+                <div class="grams-input-wrap">
+                  <input type="number" id="meal-add-grams-${escapeHtml(meal.id)}" class="input-field meal-add-grams-input" min="1" max="5000" step="1" value="100" inputmode="decimal">
+                  <span class="grams-suffix" aria-hidden="true">g</span>
+                </div>
+              </div>
+              <div class="meal-add-submit-field">
+                <button type="button" class="btn btn-primary meal-add-submit-btn" data-add-selected-food disabled>
+                  <span class="step-badge" aria-hidden="true">3</span>
+                  Adicionar à refeição
+                </button>
+              </div>
+            </div>
+            <div class="meal-selected-food hidden" data-selected-food-preview aria-live="polite">
+              <span class="selected-food-check" aria-hidden="true">✓</span>
+              <div class="selected-food-info">
+                <span class="selected-food-kicker">Alimento selecionado</span>
+                <strong data-selected-food-name></strong>
+                <span class="table-food-sub" data-selected-food-meta></span>
+              </div>
+              <div class="selected-food-side">
+                <span class="selected-food-kcal" data-selected-food-kcal></span>
+                <button type="button" class="btn btn-ghost btn-sm" data-clear-selected-food>Alterar</button>
+              </div>
+            </div>
+            <p class="meal-add-help" data-picker-hint aria-live="polite">Digite parte do nome do alimento e escolha uma opção na lista.</p>
+          </div>
         </div>
-        <div class="compare-grams-row">
-          <label for="meal-add-grams-${escapeHtml(meal.id)}">Padrão:</label>
-          <input type="number" id="meal-add-grams-${escapeHtml(meal.id)}" class="input-field grams-input" min="1" max="5000" step="1" value="100">
-          <span>g</span>
-        </div>
-      </div>
+      `
+          : ''
+      }
     </article>
   `;
 }
@@ -627,7 +723,7 @@ function bindPlanHeaderEvents() {
   });
 
   planContainerEl.querySelector('#save-plan-btn')?.addEventListener('click', () => {
-    persistNow({ requireName: true, silent: false });
+    persistNow({ silent: false });
   });
 
   planContainerEl.querySelector('#goto-saved-btn')?.addEventListener('click', () => {
@@ -636,6 +732,9 @@ function bindPlanHeaderEvents() {
 
   planContainerEl.querySelector('#export-pdf-btn')?.addEventListener('click', () => {
     if (!(activePlan.person?.name || '').trim()) {
+      personDetailsOpen = true;
+      const detailsEl = planContainerEl.querySelector('#plan-person-details');
+      if (detailsEl) detailsEl.open = true;
       const errEl = planContainerEl.querySelector('#person-name-error');
       if (errEl) errEl.textContent = 'Informe o nome completo antes de exportar o PDF.';
       planContainerEl.querySelector('#person-name')?.focus();
@@ -657,7 +756,8 @@ function bindPlanHeaderEvents() {
       items: [],
     };
     activePlan.meals.push(newMeal);
-    scheduleAutoSave();
+    openEmptyMeals.add(newMeal.id);
+    scheduleAutoSave({ immediate: true });
     renderPlanEditor();
     const input = planContainerEl.querySelector(`#meal-name-${newMeal.id}`);
     if (input) {
@@ -699,6 +799,22 @@ function bindDashboardTableJump() {
 }
 
 function bindMealEvents() {
+  // Open/collapse empty meals
+  planContainerEl.querySelectorAll('[data-toggle-meal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mealId = btn.dataset.toggleMeal;
+      if (openEmptyMeals.has(mealId)) {
+        openEmptyMeals.delete(mealId);
+      } else {
+        openEmptyMeals.add(mealId);
+      }
+      renderPlanEditor();
+      if (openEmptyMeals.has(mealId)) {
+        planContainerEl.querySelector(`#meal-search-${mealId}`)?.focus();
+      }
+    });
+  });
+
   // Rename meal inline
   planContainerEl.querySelectorAll('[data-meal-rename]').forEach((input) => {
     input.addEventListener('change', () => {
@@ -706,7 +822,7 @@ function bindMealEvents() {
       if (!meal) return;
       meal.name = input.value.trim() || 'Refeição';
       input.value = meal.name;
-      scheduleAutoSave();
+      scheduleAutoSave({ immediate: true });
       updateDashboardOnly();
     });
   });
@@ -721,7 +837,7 @@ function bindMealEvents() {
       if (targetIdx < 0 || targetIdx >= activePlan.meals.length) return;
       const [moved] = activePlan.meals.splice(idx, 1);
       activePlan.meals.splice(targetIdx, 0, moved);
-      scheduleAutoSave();
+      scheduleAutoSave({ immediate: true });
       renderPlanEditor();
     });
   });
@@ -738,7 +854,8 @@ function bindMealEvents() {
         danger: true,
         onConfirm: () => {
           activePlan.meals = activePlan.meals.filter((m) => m.id !== meal.id);
-          scheduleAutoSave();
+          openEmptyMeals.delete(meal.id);
+          scheduleAutoSave({ immediate: true });
           renderPlanEditor();
           showToast(`Refeição "${meal.name}" removida.`, 'info');
         },
@@ -756,6 +873,11 @@ function bindMealEvents() {
       updateDashboardOnly();
       scheduleAutoSave();
     });
+    input.addEventListener('change', () => {
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = null;
+      persistNow({ silent: true });
+    });
   });
 
   // Reorder food items
@@ -769,7 +891,7 @@ function bindMealEvents() {
       if (targetIdx < 0 || targetIdx >= meal.items.length) return;
       const [moved] = meal.items.splice(idx, 1);
       meal.items.splice(targetIdx, 0, moved);
-      scheduleAutoSave();
+      scheduleAutoSave({ immediate: true });
       renderPlanEditor();
     });
   });
@@ -780,21 +902,68 @@ function bindMealEvents() {
       const meal = activePlan.meals.find((m) => m.id === btn.dataset.mealId);
       if (!meal) return;
       meal.items = meal.items.filter((it) => it.id !== btn.dataset.removeItem);
-      scheduleAutoSave();
+      if (meal.items.length === 0) openEmptyMeals.delete(meal.id);
+      scheduleAutoSave({ immediate: true });
       renderPlanEditor();
     });
   });
 
-  // Meal food picker autocomplete
+  // Meal food picker: guided form (search -> select food -> grams -> add)
   planContainerEl.querySelectorAll('[data-meal-picker]').forEach((picker) => {
     const mealId = picker.dataset.mealPicker;
-    const input = picker.querySelector('input');
+    const input = picker.querySelector('.food-picker-input');
     const dropdown = picker.querySelector('.food-picker-dropdown');
+    const gramsInput = picker.querySelector('.meal-add-grams-input');
+    const addBtn = picker.querySelector('[data-add-selected-food]');
+    const preview = picker.querySelector('[data-selected-food-preview]');
+    const nameEl = picker.querySelector('[data-selected-food-name]');
+    const metaEl = picker.querySelector('[data-selected-food-meta]');
+    const kcalEl = picker.querySelector('[data-selected-food-kcal]');
+    const hintEl = picker.querySelector('[data-picker-hint]');
+    const clearBtn = picker.querySelector('[data-clear-selected-food]');
+    let selectedFoodId = null;
+
+    const openDropdown = () => {
+      dropdown.classList.remove('hidden');
+      input.setAttribute('aria-expanded', 'true');
+    };
+
+    const closeDropdown = () => {
+      dropdown.classList.add('hidden');
+      input.setAttribute('aria-expanded', 'false');
+    };
+
+    const updateSelectedUi = () => {
+      const food = selectedFoodId ? getFoodById(selectedFoodId) : null;
+      addBtn.disabled = !food;
+
+      if (food) {
+        nameEl.textContent = food.name;
+        metaEl.textContent = `${food.category}${food.preparation ? ` · ${capitalize(food.preparation)}` : ''} · TACO #${food.taco_id}`;
+        kcalEl.innerHTML = `${formatRawValueHtml(food.nutrients.energy_kcal, 'kcal', 1)} <span>por 100 g</span>`;
+        preview.classList.remove('hidden');
+        hintEl.textContent = 'Alimento selecionado. Confira a quantidade e clique em “Adicionar à refeição”.';
+      } else {
+        preview.classList.add('hidden');
+        hintEl.textContent = 'Digite parte do nome do alimento e escolha uma opção na lista.';
+      }
+    };
+
+    const selectFood = (foodId) => {
+      const food = getFoodById(foodId);
+      if (!food) return;
+      selectedFoodId = foodId;
+      input.value = food.name;
+      closeDropdown();
+      updateSelectedUi();
+      gramsInput.focus();
+      gramsInput.select?.();
+    };
 
     const renderOptions = (query) => {
       const matches = searchFoods({ query, limit: 15 });
       if (matches.length === 0) {
-        dropdown.innerHTML = `<div class="picker-empty">Nenhum alimento encontrado na TACO.</div>`;
+        dropdown.innerHTML = `<div class="picker-empty">Nenhum alimento encontrado na TACO. Tente outro termo.</div>`;
       } else {
         dropdown.innerHTML = matches
           .map(
@@ -811,38 +980,84 @@ function bindMealEvents() {
           .join('');
 
         dropdown.querySelectorAll('[data-pick-food]').forEach((opt) => {
-          opt.addEventListener('click', () => {
-            const meal = activePlan.meals.find((m) => m.id === mealId);
-            const gramsEl = planContainerEl.querySelector(`#meal-add-grams-${mealId}`);
-            const grams = parseGrams(gramsEl?.value || 100) || 100;
-            if (!meal) return;
-            meal.items.push({
-              id: generateId('item'),
-              foodId: opt.dataset.pickFood,
-              grams,
-            });
-            scheduleAutoSave();
-            renderPlanEditor();
-            const f = getFoodById(opt.dataset.pickFood);
-            if (f) showToast(`${f.name} (${grams} g) adicionado em ${meal.name}.`, 'success');
-          });
+          opt.addEventListener('click', () => selectFood(opt.dataset.pickFood));
         });
       }
-      dropdown.classList.remove('hidden');
+      openDropdown();
     };
 
     input.addEventListener('focus', () => renderOptions(input.value));
-    input.addEventListener('input', () => renderOptions(input.value));
+    input.addEventListener('input', () => {
+      if (selectedFoodId) {
+        selectedFoodId = null;
+        updateSelectedUi();
+      }
+      renderOptions(input.value);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeDropdown();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (!dropdown.classList.contains('hidden')) {
+          dropdown.querySelector('[data-pick-food]')?.click();
+        }
+      }
+    });
+
+    clearBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectedFoodId = null;
+      input.value = '';
+      updateSelectedUi();
+      input.focus();
+      renderOptions('');
+    });
+
+    gramsInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !addBtn.disabled) {
+        e.preventDefault();
+        addBtn.click();
+      }
+    });
+
+    addBtn.addEventListener('click', () => {
+      closeDropdown();
+      if (!selectedFoodId) {
+        showToast('Selecione um alimento na lista antes de adicionar.', 'warn');
+        input.focus();
+        return;
+      }
+      const grams = parseGrams(gramsInput.value);
+      if (!(grams > 0)) {
+        showToast('Informe uma quantidade em gramas maior que zero.', 'warn');
+        gramsInput.focus();
+        return;
+      }
+      const meal = activePlan.meals.find((m) => m.id === mealId);
+      if (!meal) return;
+      const food = getFoodById(selectedFoodId);
+      meal.items.push({
+        id: generateId('item'),
+        foodId: selectedFoodId,
+        grams,
+      });
+      openEmptyMeals.delete(mealId);
+      scheduleAutoSave({ immediate: true });
+      renderPlanEditor();
+      if (food) showToast(`${food.name} (${grams} g) adicionado em ${meal.name}.`, 'success');
+    });
   });
 }
 
-// Close open meal picker dropdowns on outside click (single delegated listener)
+// Close open meal picker dropdowns when clicking outside the search field
 document.addEventListener('click', (e) => {
-  if (!e.target.closest('[data-meal-picker]')) {
-    planContainerEl?.querySelectorAll('[data-meal-picker] .food-picker-dropdown').forEach((d) => {
-      d.classList.add('hidden');
-    });
-  }
+  if (e.target.closest('[data-meal-picker] .food-picker')) return;
+  planContainerEl?.querySelectorAll('[data-meal-picker] .food-picker-dropdown').forEach((d) => {
+    if (d.classList.contains('hidden')) return;
+    d.classList.add('hidden');
+    d.closest('[data-meal-picker]')?.querySelector('.food-picker-input')?.setAttribute('aria-expanded', 'false');
+  });
 });
 
 /* ---------------- Saved Plans View ---------------- */
@@ -877,7 +1092,7 @@ export function renderSavedPlans() {
               <article class="card plan-card">
                 <div class="plan-card-head">
                   <div>
-                    <h2 class="plan-card-name">${escapeHtml(plan.person.name || 'Sem nome')}</h2>
+                    <h2 class="plan-card-name">${escapeHtml(plan.person.name || 'Rascunho sem nome')}</h2>
                     <p class="plan-card-meta">Atualizado em ${escapeHtml(formatDateTimeBR(plan.updatedAt))}</p>
                     <p class="plan-card-meta">${plan.meals.length} ${plan.meals.length === 1 ? 'refeição' : 'refeições'} · ${calc.totalItems} ${calc.totalItems === 1 ? 'alimento' : 'alimentos'}</p>
                   </div>
@@ -952,6 +1167,8 @@ export function renderSavedPlans() {
       if (!target) return;
       activePlan = structuredClone(target);
       hasPersistedActive = true;
+      openEmptyMeals = new Set();
+      personDetailsOpen = false;
       renderPlanEditor();
       renderSavedPlans();
       if (callbacks.onNavigate) callbacks.onNavigate('plan');
@@ -975,6 +1192,10 @@ export function renderSavedPlans() {
     btn.addEventListener('click', () => {
       const target = loaded.plans.find((p) => p.id === btn.dataset.pdfPlan);
       if (!target) return;
+      if (!(target.person?.name || '').trim()) {
+        showToast('Informe o nome completo no plano antes de exportar o PDF.', 'warn');
+        return;
+      }
       const res = exportPlanToPdf(target, getFoodById);
       if (res.ok) showToast('PDF gerado com sucesso!', 'success');
       else showToast(res.error, 'error', 5000);
@@ -999,6 +1220,8 @@ export function renderSavedPlans() {
           if (activePlan.id === target.id) {
             activePlan = res.plans.length > 0 ? structuredClone(res.plans[0]) : createEmptyPlan();
             hasPersistedActive = res.plans.length > 0;
+            openEmptyMeals = new Set();
+            personDetailsOpen = false;
             renderPlanEditor();
           }
           notifySavedCount(res.plans.length);

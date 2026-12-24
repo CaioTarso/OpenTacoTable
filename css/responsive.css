@@ -73,6 +73,18 @@
   .nutrient-grid {
     grid-template-columns: 1fr;
   }
+
+  .meal-add-form {
+    grid-template-columns: minmax(0, 1fr) 150px;
+  }
+
+  .meal-add-submit-field {
+    grid-column: 1 / -1;
+  }
+
+  .meal-add-submit-btn {
+    width: 100%;
+  }
 }
 
 @media (max-width: 640px) {
@@ -186,5 +198,146 @@
 
   .plan-card-stats {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .plan-summary-bar {
+    top: calc(var(--header-height) + 0.25rem);
+    padding: 0.5rem 0.6rem;
+  }
+
+  .plan-summary-inner {
+    display: block;
+  }
+
+  .plan-summary-caption {
+    display: none;
+  }
+
+  .plan-summary-items {
+    gap: 0.25rem 0.25rem;
+  }
+
+  .plan-summary-item .lbl {
+    font-size: 0.58rem;
+    letter-spacing: 0;
+  }
+
+  .plan-summary-item .val {
+    font-size: 0.74rem;
+    white-space: normal;
+  }
+
+  .meal-add-panel {
+    padding: 0.9rem 0.95rem 0.85rem;
+  }
+
+  .meal-add-form {
+    grid-template-columns: 1fr;
+    gap: 0.7rem;
+  }
+
+  .meal-selected-food {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .selected-food-info {
+    flex: initial;
+  }
+
+  .selected-food-side {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin-left: 0;
+    padding-left: 2.1rem;
+    justify-content: space-between;
+  }
+
+  .plan-person-details summary {
+    padding: 0.9rem 1rem;
+    font-size: 0.98rem;
+  }
+
+  .person-details-hint {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .search-table-wrap {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    overflow-x: visible;
+  }
+
+  .search-table,
+  .search-table tbody,
+  .search-table tr,
+  .search-table td {
+    display: block;
+  }
+
+  .search-table thead {
+    display: none;
+  }
+
+  .search-table tbody {
+    display: grid;
+    gap: 0.7rem;
+  }
+
+  .search-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) repeat(4, minmax(0, 1fr));
+    gap: 0.45rem 0.35rem;
+    padding: 0.85rem;
+    background: var(--bg-main);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+  }
+
+  .search-table tbody tr:hover {
+    background: var(--bg-main);
+  }
+
+  .data-table.search-table tbody td {
+    padding: 0;
+    border: none;
+  }
+
+  .search-table td.search-table-name {
+    grid-column: 1 / -1;
+  }
+
+  .data-table.search-table tbody td.num {
+    min-width: 0;
+    font-size: 0.8rem;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .data-table.search-table tbody td.num[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.6rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--text-tertiary);
+    margin-bottom: 1px;
+  }
+
+  .data-table.search-table tbody td.search-table-actions-cell {
+    grid-column: 1 / -1;
+    margin-top: 0.15rem;
+  }
+
+  .search-table .item-actions-cell {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 0.4rem;
   }
 }

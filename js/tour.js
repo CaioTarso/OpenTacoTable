@@ -60,27 +60,6 @@ const TOUR_STEPS = [
       'Escolha o Alimento A e o Alimento B, ajuste as gramas de cada um ou compare por 100 g. As diferenças (A − B) são apresentadas de forma neutra, sem rotular um alimento como "mais saudável".',
   },
   {
-    id: 'person',
-    view: 'plan',
-    target: '#person-name',
-    targetClosest: '.card',
-    placement: 'bottom',
-    eyebrow: 'Planos Alimentares',
-    title: 'Identifique a pessoa do plano',
-    description:
-      'Apenas o nome completo é obrigatório para identificar e salvar o plano. Idade, sexo, peso e altura são opcionais — a plataforma não calcula metas calóricas nem substitui avaliação clínica.',
-  },
-  {
-    id: 'dashboard',
-    view: 'plan',
-    target: '#plan-dashboard-area',
-    placement: 'bottom',
-    eyebrow: 'Resumo automático',
-    title: 'Painel nutricional em tempo real',
-    description:
-      'Os totais diários, a distribuição de macronutrientes e a participação de cada refeição atualizam automaticamente. Quando algum alimento possui dados ausentes, traços (Tr) ou em reavaliação (*), os percentuais não são estimados como exatos.',
-  },
-  {
     id: 'meals',
     view: 'plan',
     target: '#meals-list .meal-card',
@@ -88,7 +67,27 @@ const TOUR_STEPS = [
     eyebrow: 'Refeições',
     title: 'Monte e reorganize suas refeições',
     description:
-      'Renomeie refeições, adicione novas, mova com as setas (↑/↓) e pesquise alimentos oficiais da TACO. Altere as quantidades em gramas diretamente na tabela para recalcular na hora.',
+      'As refeições ficam no topo do plano e as vazias começam recolhidas — use "Abrir" para acessar o formulário guiado: 1) busque e selecione um alimento da TACO, 2) informe a quantidade em gramas e 3) clique em "Adicionar à refeição". Renomeie, adicione, mova com as setas (↑/↓) e altere as gramas diretamente na tabela para recalcular na hora.',
+  },
+  {
+    id: 'dashboard',
+    view: 'plan',
+    target: '#plan-totals-summary',
+    placement: 'bottom',
+    eyebrow: 'Resumo automático',
+    title: 'Totais fixos e resumo ao final',
+    description:
+      'O resumo compacto de calorias, carboidratos, proteínas, lipídios e fibras fica fixo no topo enquanto você rola a página. Os gráficos e a tabela-resumo aparecem ao final e são ocultados enquanto não houver alimentos. Com dados ausentes, traços (Tr) ou reavaliação (*), os percentuais não são estimados como exatos.',
+  },
+  {
+    id: 'person',
+    view: 'plan',
+    target: '.plan-person-details',
+    placement: 'bottom',
+    eyebrow: 'Planos Alimentares',
+    title: 'Identifique a pessoa do plano',
+    description:
+      'Os dados da pessoa ficam em uma seção recolhível. O nome completo só é obrigatório para exportar o PDF — o plano é salvo automaticamente como rascunho desde o primeiro alimento. Idade, sexo, peso e altura são opcionais e a plataforma não calcula metas calóricas nem substitui avaliação clínica.',
   },
   {
     id: 'pdf',
