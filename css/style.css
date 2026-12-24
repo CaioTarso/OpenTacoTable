@@ -338,11 +338,11 @@ img, svg {
   background-position: center bottom;
   background-repeat: no-repeat;
   border-bottom: 1px solid var(--border-color);
-  padding: 3.5rem 0 3.25rem;
+  padding: 4.75rem 0 4.5rem;
 }
 
 .hero-content {
-  max-width: 780px;
+  max-width: 960px;
   margin: 0 auto;
   text-align: center;
 }
@@ -370,9 +370,9 @@ img, svg {
 }
 
 .hero-title {
-  font-size: clamp(1.75rem, 3.2vw, 2.45rem);
+  font-size: clamp(2rem, 3.5vw, 2.85rem);
   letter-spacing: -0.02em;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.85rem;
 }
 
 .hero-title em {
@@ -381,10 +381,10 @@ img, svg {
 }
 
 .hero-description {
-  font-size: 1rem;
+  font-size: 1.02rem;
   color: var(--text-secondary);
-  max-width: 600px;
-  margin: 0 auto 1.75rem;
+  max-width: 680px;
+  margin: 0 auto 1.9rem;
 }
 
 .search-box-primary {
@@ -429,9 +429,9 @@ img, svg {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 1.25rem;
-  margin-top: 1.25rem;
-  font-size: 0.8125rem;
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+  font-size: 0.84rem;
   color: var(--text-secondary);
 }
 
