@@ -5,20 +5,15 @@
 import { getMetadata, loadDatabase } from './database.js';
 import { focusSearchInput, initSearchView } from './search.js';
 import { initComparisonView, setComparisonFood } from './comparison.js';
-import {
-  addFoodToActivePlan,
-  initMealPlanViews,
-  renderPlanEditor,
-  renderSavedPlans,
-} from './meal-plan.js';
+import { addFoodToActivePlan, initMealPlanViews, renderPlanEditor } from './meal-plan.js';
 import { initTour, startTour } from './tour.js';
+import { icon } from './icons.js';
 import { escapeHtml, showToast } from './utils.js';
 
 const VIEWS = {
-  search: { id: 'view-search', hash: '#pesquisar' },
-  compare: { id: 'view-compare', hash: '#comparar' },
-  plan: { id: 'view-plan', hash: '#planos' },
-  saved: { id: 'view-saved', hash: '#salvos' },
+  search: { id: 'view-search', hash: '#buscar', aliases: ['#pesquisar', '#buscar'] },
+  compare: { id: 'view-compare', hash: '#comparar', aliases: ['#comparar'] },
+  plan: { id: 'view-plan', hash: '#planos', aliases: ['#planos', '#salvos'] },
 };
 
 let currentView = 'search';
@@ -26,24 +21,14 @@ let lastFocusedBeforeModal = null;
 
 async function bootstrap() {
   const loadingEl = document.getElementById('app-loading');
-  const navBtn = document.getElementById('mobile-menu-btn');
-  const navEl = document.getElementById('main-nav');
 
-  // Mobile menu toggle
-  navBtn?.addEventListener('click', () => {
-    const isOpen = navEl.classList.toggle('open');
-    navBtn.setAttribute('aria-expanded', String(isOpen));
-  });
-
-  // Navigation buttons
+  // Navigation buttons (desktop header + mobile bottom bar + footer links)
   document.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       const target = btn.dataset.nav;
       if (target && VIEWS[target]) {
         navigateTo(target);
-        navEl?.classList.remove('open');
-        navBtn?.setAttribute('aria-expanded', 'false');
       }
     });
   });
@@ -71,7 +56,6 @@ async function bootstrap() {
     const searchContainer = document.getElementById('view-search');
     const compareContainer = document.getElementById('view-compare');
     const planContainer = document.getElementById('view-plan');
-    const savedContainer = document.getElementById('view-saved');
 
     initSearchView(searchContainer, {
       onCompareFood: (food) => {
@@ -79,17 +63,19 @@ async function bootstrap() {
         navigateTo('compare');
         showToast(`"${food.name}" enviado para comparação.`, 'info');
       },
-      onAddFoodToPlan: (food) => {
-        addFoodToActivePlan(food);
+      onAddFoodToPlan: (food, grams = 100) => {
+        addFoodToActivePlan(food, grams);
       },
       openModal,
       closeModal,
     });
 
-    initComparisonView(compareContainer);
+    initComparisonView(compareContainer, {
+      openModal,
+      closeModal,
+    });
 
-    initMealPlanViews(planContainer, savedContainer, {
-      onSavedCountChange: updateSavedBadge,
+    initMealPlanViews(planContainer, {
       onNavigate: (view) => navigateTo(view),
       openModal,
       closeModal,
@@ -98,10 +84,7 @@ async function bootstrap() {
     initTour({
       navigateTo,
       getCurrentView: () => currentView,
-      closeMobileMenu: () => {
-        navEl?.classList.remove('open');
-        navBtn?.setAttribute('aria-expanded', 'false');
-      },
+      closeMobileMenu: () => {},
       closeModal,
       focusSearch: focusSearchInput,
     });
@@ -124,7 +107,8 @@ async function bootstrap() {
 }
 
 function viewFromHash(hash) {
-  const entry = Object.entries(VIEWS).find(([, cfg]) => cfg.hash === hash);
+  const clean = String(hash || '').toLowerCase();
+  const entry = Object.entries(VIEWS).find(([, cfg]) => cfg.aliases.includes(clean));
   return entry ? entry[0] : null;
 }
 
@@ -132,19 +116,21 @@ export function navigateTo(view, { updateHash = true } = {}) {
   if (!VIEWS[view]) return;
   currentView = view;
 
+  document.body.classList.remove('view-is-search', 'view-is-compare', 'view-is-plan');
+  document.body.classList.add(`view-is-${view}`);
+
   Object.entries(VIEWS).forEach(([key, cfg]) => {
     const el = document.getElementById(cfg.id);
     if (el) el.classList.toggle('hidden', key !== view);
   });
 
-  document.querySelectorAll('.nav-btn[data-nav]').forEach((btn) => {
+  document.querySelectorAll('.nav-btn[data-nav], .mobile-nav-btn[data-nav]').forEach((btn) => {
     const isActive = btn.dataset.nav === view;
     btn.classList.toggle('active', isActive);
     if (isActive) btn.setAttribute('aria-current', 'page');
     else btn.removeAttribute('aria-current');
   });
 
-  if (view === 'saved') renderSavedPlans();
   if (view === 'plan') renderPlanEditor();
 
   if (updateHash && window.location.hash !== VIEWS[view].hash) {
@@ -152,11 +138,6 @@ export function navigateTo(view, { updateHash = true } = {}) {
   }
 
   window.scrollTo({ top: 0, behavior: 'auto' });
-}
-
-function updateSavedBadge(count) {
-  const badge = document.getElementById('saved-count-badge');
-  if (badge) badge.textContent = String(count);
 }
 
 /* ---------------- Accessible Modal System ---------------- */
@@ -175,7 +156,9 @@ function openModal({ title, subtitleHtml = '', bodyHtml = '', footerHtml = '', s
             <h2 id="modal-title-heading">${escapeHtml(title)}</h2>
             ${subtitleHtml}
           </div>
-          <button type="button" class="btn btn-ghost btn-icon" data-modal-close aria-label="Fechar janela">✕</button>
+          <button type="button" class="btn btn-ghost btn-icon" data-modal-close aria-label="Fechar janela">
+            ${icon('x', { size: 18 })}
+          </button>
         </div>
         <div class="modal-body">${bodyHtml}</div>
         ${footerHtml ? `<div class="modal-footer">${footerHtml}</div>` : ''}
@@ -253,7 +236,7 @@ function openAboutModal() {
 
       <div class="nutrient-group">
         <h3>Referência bibliográfica</h3>
-        <p style="font-size:0.88rem;line-height:1.5;color:var(--text-primary);background:var(--bg-secondary);padding:0.8rem 1rem;border-radius:var(--radius-md);border:1px solid var(--border-color);">
+        <p style="font-size:0.86rem;line-height:1.5;color:var(--text-primary);background:var(--bg-secondary);padding:0.8rem 1rem;border-radius:var(--radius-md);border:1px solid var(--border-color);">
           ${escapeHtml(meta.bibliographic_reference)}
         </p>
       </div>

@@ -1,11 +1,10 @@
 /**
  * OpenTACOTable — Interactive Guided Platform Tour
  *
- * Pure Vanilla JS module (zero external dependencies) that spotlights
- * real UI elements across all views and guides new users through the
- * entire platform.
+ * Pure Vanilla JS module updated for the redesigned 3-tab interface.
  */
 
+import { icon } from './icons.js';
 import { escapeHtml } from './utils.js';
 
 const TOUR_STEPS = [
@@ -15,99 +14,79 @@ const TOUR_STEPS = [
     target: '#main-nav',
     placement: 'bottom',
     eyebrow: 'Bem-vindo',
-    title: 'Conheça a OpenTACOTable',
+    title: 'Conheça a nova OpenTACOTable',
     description:
-      'Uma plataforma gratuita para consultar, comparar alimentos e montar planos alimentares com os 597 alimentos oficiais da Tabela TACO (NEPA/UNICAMP) — sem cadastro e 100% no navegador.',
+      'Consulte, compare e monte planos alimentares com os 597 alimentos oficiais da Tabela TACO (NEPA/UNICAMP) — direto no navegador, sem cadastro.',
   },
   {
     id: 'search-bar',
     view: 'search',
-    target: '#search-form',
+    target: '#header-search-form',
     placement: 'bottom',
-    eyebrow: 'Pesquisa',
-    title: 'Busque qualquer alimento',
+    eyebrow: 'Busca rápida',
+    title: 'Pesquise qualquer alimento',
     description:
-      'A busca é dinâmica, ignora maiúsculas e acentos e aceita palavras parciais (ex.: "frango grelhado" ou "feijao carioca"). Todos os dados vêm da base local TACO.',
+      'A busca ignora acentos e maiúsculas e aceita palavras parciais (ex.: "feijao carioca" ou "frango grelhado").',
   },
   {
-    id: 'filters',
+    id: 'groups',
     view: 'search',
-    target: '.filter-toolbar',
-    placement: 'bottom',
-    eyebrow: 'Filtros',
-    title: 'Refine por grupo e preparo',
+    target: '.group-sidebar',
+    placement: 'right',
+    eyebrow: 'Grupos alimentares',
+    title: 'Filtre pelos 15 grupos da TACO',
     description:
-      'Filtre pelos 15 grupos alimentares e pelo modo de preparo (cru, cozido, grelhado, assado etc.) para diferenciar alimentos semelhantes. Alterne entre cards e tabela quando preferir.',
+      'Clique em um grupo alimentar na lateral esquerda para filtrar rapidamente a tabela central e combinar com o filtro de preparo.',
   },
   {
-    id: 'results',
+    id: 'detail-panel',
     view: 'search',
-    target: '#search-results-area .food-card, #search-results-area .table-wrap',
-    placement: 'top',
-    eyebrow: 'Detalhes',
-    title: 'Valores por 100 g e nutrientes completos',
+    target: '.search-detail-panel',
+    placement: 'left',
+    eyebrow: 'Rótulo nutricional',
+    title: 'Ajuste a porção e veja os macros',
     description:
-      'Cada resultado exibe calorias, carboidratos, proteínas, lipídios e fibras por 100 g. Clique em "Detalhes" para ver todos os nutrientes disponíveis (minerais, vitaminas, ácidos graxos e aminoácidos) ou envie direto para comparação.',
+      'Clique em qualquer linha para ver o rótulo nutricional ao lado, alterar a quantidade em gramas, conferir a estimativa 4-4-9 ou enviar direto para um plano ou comparação.',
   },
   {
     id: 'compare',
     view: 'compare',
-    target: '.compare-selector-grid',
+    target: '.compare-slots-row',
     placement: 'bottom',
     eyebrow: 'Comparação',
     title: 'Compare dois alimentos lado a lado',
     description:
-      'Escolha o Alimento A e o Alimento B, ajuste as gramas de cada um ou compare por 100 g. As diferenças (A − B) são apresentadas de forma neutra, sem rotular um alimento como "mais saudável".',
+      'Escolha o Alimento A e o Alimento B, ajuste as gramas e visualize as diferenças em barras divergentes neutras — além da tabela completa da TACO.',
+  },
+  {
+    id: 'plans-sidebar',
+    view: 'plan',
+    target: '.plan-sidebar',
+    placement: 'right',
+    eyebrow: 'Planos salvos',
+    title: 'Gerencie todos os seus planos',
+    description:
+      'Todos os planos salvos localmente ficam na lateral esquerda. Crie, pesquise, duplique ou exclua planos sem sair do editor.',
   },
   {
     id: 'meals',
     view: 'plan',
-    target: '#meals-list .meal-card',
+    target: '.meal-accordion-list',
     placement: 'top',
     eyebrow: 'Refeições',
-    title: 'Monte e reorganize suas refeições',
+    title: 'Edite refeições em segundos',
     description:
-      'As refeições ficam no topo do plano e as vazias começam recolhidas — use "Abrir" para acessar o formulário guiado: 1) busque e selecione um alimento da TACO, 2) informe a quantidade em gramas e 3) clique em "Adicionar à refeição". Renomeie, adicione, mova com as setas (↑/↓) e altere as gramas diretamente na tabela para recalcular na hora.',
+      'Clique em uma refeição para expandir, adicione alimentos e altere as gramas diretamente na lista — os totais atualizam instantaneamente.',
   },
   {
-    id: 'dashboard',
+    id: 'summary',
     view: 'plan',
-    target: '#plan-totals-summary',
-    placement: 'bottom',
-    eyebrow: 'Resumo automático',
-    title: 'Totais fixos e resumo ao final',
+    target: '#plan-summary-area',
+    placement: 'left',
+    eyebrow: 'Total do dia',
+    title: 'Acompanhe os totais e exporte PDF',
     description:
-      'O resumo compacto de calorias, carboidratos, proteínas, lipídios e fibras fica fixo no topo enquanto você rola a página. Os gráficos e a tabela-resumo aparecem ao final e são ocultados enquanto não houver alimentos. Com dados ausentes, traços (Tr) ou reavaliação (*), os percentuais não são estimados como exatos.',
-  },
-  {
-    id: 'person',
-    view: 'plan',
-    target: '.plan-person-details',
-    placement: 'bottom',
-    eyebrow: 'Planos Alimentares',
-    title: 'Identifique a pessoa do plano',
-    description:
-      'Os dados da pessoa ficam em uma seção recolhível. O nome completo só é obrigatório para exportar o PDF — o plano é salvo automaticamente como rascunho desde o primeiro alimento. Idade, sexo, peso e altura são opcionais e a plataforma não calcula metas calóricas nem substitui avaliação clínica.',
-  },
-  {
-    id: 'pdf',
-    view: 'plan',
-    target: '#export-pdf-btn',
-    placement: 'bottom',
-    eyebrow: 'Privacidade e PDF',
-    title: 'Salve no navegador e exporte em PDF',
-    description:
-      'Seus planos são salvos automaticamente no LocalStorage deste navegador — nenhum dado pessoal sai do seu dispositivo. Exporte um PDF organizado a qualquer momento para guardar ou compartilhar.',
-  },
-  {
-    id: 'saved',
-    view: 'saved',
-    target: '#view-saved .page-header',
-    placement: 'bottom',
-    eyebrow: 'Planos Salvos',
-    title: 'Gerencie todos os seus planos',
-    description:
-      'Aqui você pode abrir, duplicar, exportar em PDF ou excluir planos salvos localmente. Dica: no rodapé, clique em "Sobre a base TACO" para consultar a referência oficial e a legenda dos símbolos (Tr, NA, *, Indisp.).',
+      'Veja o total calórico, macronutrientes, a estimativa 4-4-9 e a participação de cada refeição. Tudo fica salvo automaticamente e pode ser exportado em PDF.',
   },
 ];
 
@@ -235,7 +214,9 @@ function resolveTarget(step) {
   if (!step.target) return null;
   const el = document.querySelector(step.target);
   if (!el) return null;
-  return step.targetClosest ? el.closest(step.targetClosest) || el : el;
+  const rect = el.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return null;
+  return el;
 }
 
 function renderStep() {
@@ -245,7 +226,6 @@ function renderStep() {
     return;
   }
 
-  // Navigate to the required view first
   if (typeof opts.navigateTo === 'function' && step.view) {
     opts.navigateTo(step.view);
   }
@@ -262,7 +242,7 @@ function renderStep() {
 
     <div class="tour-header">
       <span class="tour-eyebrow">${escapeHtml(step.eyebrow)} · ${currentIndex + 1}/${total}</span>
-      <button type="button" class="btn btn-ghost btn-icon tour-close-btn" id="tour-close-btn" aria-label="Encerrar tour">✕</button>
+      <button type="button" class="btn btn-ghost btn-icon" id="tour-close-btn" aria-label="Encerrar tour">${icon('x', { size: 16 })}</button>
     </div>
 
     <h2 class="tour-title" id="tour-title">${escapeHtml(step.title)}</h2>
@@ -276,7 +256,7 @@ function renderStep() {
       <button type="button" class="btn btn-ghost btn-sm" id="tour-skip-btn">${isLast ? 'Fechar' : 'Pular tour'}</button>
       <div class="tour-nav-actions">
         ${isFirst ? '' : '<button type="button" class="btn btn-secondary btn-sm" id="tour-prev-btn">Anterior</button>'}
-        <button type="button" class="btn btn-primary btn-sm" id="tour-next-btn">${isLast ? 'Começar a usar' : 'Próximo'}</button>
+        <button type="button" class="btn btn-primary btn-sm" id="tour-next-btn">${isLast ? 'Começar' : 'Próximo'}</button>
       </div>
     </div>
   `;
@@ -286,19 +266,12 @@ function renderStep() {
   popoverEl.querySelector('#tour-prev-btn')?.addEventListener('click', goPrev);
   popoverEl.querySelector('#tour-next-btn')?.addEventListener('click', goNext);
 
-  // Give the view DOM one frame to render, then scroll & position spotlight
   requestAnimationFrame(() => {
     const target = resolveTarget(step);
     if (target) {
       const rect = target.getBoundingClientRect();
-      const headerHeight = 82;
-      const inView = rect.top >= headerHeight && rect.bottom <= window.innerHeight - 20;
-      if (!inView) {
-        const isTall = rect.height > window.innerHeight * 0.55;
-        target.scrollIntoView({
-          behavior: 'smooth',
-          block: isTall ? 'start' : 'center',
-        });
+      if (rect.top < 76 || rect.bottom > window.innerHeight - 20) {
+        target.scrollIntoView({ behavior: 'smooth', block: rect.height > window.innerHeight * 0.55 ? 'start' : 'center' });
       }
     }
 
@@ -306,10 +279,9 @@ function renderStep() {
     clearTimeout(repositionTimer);
     repositionTimer = setTimeout(() => {
       if (isActive) positionElements(step);
-    }, 320);
+    }, 280);
 
-    const focusBtn = popoverEl.querySelector('#tour-next-btn');
-    focusBtn?.focus({ preventScroll: true });
+    popoverEl.querySelector('#tour-next-btn')?.focus({ preventScroll: true });
   });
 }
 
@@ -326,31 +298,23 @@ function positionElements(step) {
 
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const isMobile = vw < 680;
+  const isMobile = vw < 720;
   const target = resolveTarget(step);
 
-  // Reset mobile class cleanly
   popoverEl.classList.toggle('tour-popover-mobile', isMobile);
 
   if (!target) {
-    // Graceful centered fallback if element isn't present
     spotlightEl.classList.add('tour-spotlight-hidden');
     if (!isMobile) {
       popoverEl.style.top = '50%';
       popoverEl.style.left = '50%';
       popoverEl.style.transform = 'translate(-50%, -50%)';
-    } else {
-      popoverEl.style.top = '';
-      popoverEl.style.left = '';
-      popoverEl.style.transform = '';
     }
     return;
   }
 
   const pad = 6;
   const rawRect = target.getBoundingClientRect();
-
-  // Clamp very tall elements so the popover always fits nicely on screen
   const top = Math.max(8, rawRect.top - pad);
   const left = Math.max(8, rawRect.left - pad);
   const right = Math.min(vw - 8, rawRect.right + pad);
@@ -371,34 +335,26 @@ function positionElements(step) {
     return;
   }
 
-  // Desktop popover measurement & collision-safe placement
   popoverEl.style.transform = 'none';
   const popRect = popoverEl.getBoundingClientRect();
   const popW = popRect.width || 360;
-  const popH = popRect.height || 230;
+  const popH = popRect.height || 220;
   const gap = 14;
   const margin = 16;
 
-  let chosenTop;
-  let chosenLeft;
+  let chosenTop = bottom + gap;
+  let chosenLeft = left + width / 2 - popW / 2;
 
-  const canPlaceBottom = bottom + gap + popH <= vh - margin;
-  const canPlaceTop = top - gap - popH >= margin;
-  const centerX = left + width / 2 - popW / 2;
-
-  if (step.placement === 'top' && canPlaceTop) {
+  if (step.placement === 'right' && right + gap + popW <= vw - margin) {
+    chosenLeft = right + gap;
+    chosenTop = top;
+  } else if (step.placement === 'left' && left - gap - popW >= margin) {
+    chosenLeft = left - gap - popW;
+    chosenTop = top;
+  } else if (step.placement === 'top' && top - gap - popH >= margin) {
     chosenTop = top - gap - popH;
-    chosenLeft = centerX;
-  } else if (canPlaceBottom) {
-    chosenTop = bottom + gap;
-    chosenLeft = centerX;
-  } else if (canPlaceTop) {
+  } else if (bottom + gap + popH > vh - margin && top - gap - popH >= margin) {
     chosenTop = top - gap - popH;
-    chosenLeft = centerX;
-  } else {
-    // Target fills most of viewport: anchor cleanly near bottom-right inside screen
-    chosenTop = Math.max(margin, vh - popH - margin);
-    chosenLeft = Math.max(margin, vw - popW - margin);
   }
 
   chosenLeft = Math.min(Math.max(margin, chosenLeft), vw - popW - margin);

@@ -1,24 +1,42 @@
 /**
- * OpenTACOTable — Food Search & Nutritional Details Module
+ * OpenTACOTable — Redesigned Food Search & Nutritional Details View
+ *
+ * 3-column desktop workspace (Page 1 mockup) + clean mobile layout (Page 2 mockup).
+ * Uses Tabler Icons (js/icons.js) and preserves all TACO special values.
  */
 
-import { getCategories, getPreparations, getMetadata, searchFoods, getFoodById } from './database.js';
+import { getAllFoods, getCategories, getFoodById, getMetadata, getPreparations, searchFoods } from './database.js';
+import { calculateFoodNutrients, calculateMacroDistribution } from './nutrition-calculator.js';
+import { CATEGORY_DISPLAY_ORDER, foodIconChip, getCategoryMeta, icon } from './icons.js';
 import {
   NUTRIENT_GROUPS,
   SPECIAL_VALUE_LABELS,
   capitalize,
   debounce,
   escapeHtml,
+  formatCalcValueHtml,
+  formatNumber,
   formatRawValueHtml,
+  parseGrams,
 } from './utils.js';
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 30;
+const MOBILE_QUICK_CATS = [
+  'Cereais e derivados',
+  'Leguminosas e derivados',
+  'Frutas e derivados',
+  'Carnes e derivados',
+  'Verduras, hortaliças e derivados',
+  'Leite e derivados',
+  'Pescados e frutos do mar',
+];
 
 let state = {
   query: '',
   category: '',
   preparation: '',
-  viewMode: 'cards', // 'cards' | 'table'
+  selectedFoodId: null,
+  portionGrams: 100,
   visibleCount: PAGE_SIZE,
 };
 
@@ -34,177 +52,296 @@ let containerEl = null;
 export function initSearchView(container, cbs = {}) {
   containerEl = container;
   callbacks = { ...callbacks, ...cbs };
+
+  // Pre-select a classic representative food (Feijão carioca cozido) or first item
+  const allFoods = getAllFoods();
+  const preferred = allFoods.find((f) => f.name.toLowerCase() === 'feijão, carioca, cozido');
+  state.selectedFoodId = preferred ? preferred.id : allFoods[0]?.id || null;
+
+  bindHeaderSearch();
   renderShell();
   renderResults();
+  renderDetailPanel();
+}
+
+function bindHeaderSearch() {
+  const headerForm = document.getElementById('header-search-form');
+  const headerInput = document.getElementById('header-search-input');
+  if (!headerInput || !headerForm) return;
+
+  const meta = getMetadata();
+  if (meta?.total_foods) {
+    headerInput.placeholder = `Buscar em ${meta.total_foods} alimentos`;
+  }
+
+  const debouncedHeader = debounce(() => {
+    state.query = headerInput.value;
+    state.visibleCount = PAGE_SIZE;
+    syncMobileSearchInput();
+    renderResults();
+  }, 120);
+
+  headerInput.addEventListener('input', debouncedHeader);
+  headerForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.query = headerInput.value;
+    state.visibleCount = PAGE_SIZE;
+    syncMobileSearchInput();
+    renderResults();
+  });
+}
+
+function syncHeaderSearchInput() {
+  const headerInput = document.getElementById('header-search-input');
+  if (headerInput && headerInput.value !== state.query) {
+    headerInput.value = state.query;
+  }
+}
+
+function syncMobileSearchInput() {
+  const mobileInput = containerEl?.querySelector('#mobile-search-input');
+  if (mobileInput && mobileInput.value !== state.query) {
+    mobileInput.value = state.query;
+  }
+}
+
+export function handleExternalSearchQuery(query) {
+  state.query = query;
+  state.visibleCount = PAGE_SIZE;
+  syncHeaderSearchInput();
+  syncMobileSearchInput();
+  renderResults();
+}
+
+export function focusSearchInput() {
+  const isMobile = window.innerWidth <= 720;
+  const target = isMobile
+    ? containerEl?.querySelector('#mobile-search-input')
+    : document.getElementById('header-search-input');
+  target?.focus();
+}
+
+function getOrderedCategories() {
+  const existing = new Set(getCategories());
+  const ordered = CATEGORY_DISPLAY_ORDER.filter((c) => existing.has(c));
+  existing.forEach((c) => {
+    if (!ordered.includes(c)) ordered.push(c);
+  });
+  return ordered;
 }
 
 function renderShell() {
   const meta = getMetadata();
-  const categories = getCategories();
+  const categories = getOrderedCategories();
   const preparations = getPreparations();
 
-  const catOptions = categories
-    .map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
+  const groupItemsHtml = categories
+    .map((cat) => {
+      const catMeta = getCategoryMeta(cat);
+      const isActive = state.category === cat;
+      return `
+        <button
+          type="button"
+          class="group-item${isActive ? ' active' : ''}"
+          data-cat="${escapeHtml(cat)}"
+          title="${escapeHtml(cat)}"
+          aria-pressed="${isActive}"
+        >
+          ${icon(catMeta.icon, { size: 17, strokeWidth: 1.85 })}
+          <span>${escapeHtml(catMeta.short)}</span>
+        </button>
+      `;
+    })
     .join('');
+
+  const mobileChipsHtml = [
+    `<button type="button" class="mobile-cat-chip${!state.category ? ' active' : ''}" data-mobile-cat="">Todos</button>`,
+    ...MOBILE_QUICK_CATS.filter((c) => categories.includes(c)).map((cat) => {
+      const catMeta = getCategoryMeta(cat);
+      return `<button type="button" class="mobile-cat-chip${state.category === cat ? ' active' : ''}" data-mobile-cat="${escapeHtml(cat)}">${escapeHtml(catMeta.short)}</button>`;
+    }),
+    ...categories
+      .filter((c) => !MOBILE_QUICK_CATS.includes(c))
+      .map((cat) => {
+        const catMeta = getCategoryMeta(cat);
+        return `<button type="button" class="mobile-cat-chip${state.category === cat ? ' active' : ''}" data-mobile-cat="${escapeHtml(cat)}">${escapeHtml(catMeta.short)}</button>`;
+      }),
+  ].join('');
 
   const prepOptions = preparations
     .map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(capitalize(p))}</option>`)
     .join('');
 
   containerEl.innerHTML = `
-    <div class="hero-search">
-      <div class="container hero-content">
-      
-        <h1 class="hero-title">Consulte a composição real dos <em>alimentos brasileiros</em></h1>
-        <p class="hero-description">Pesquise rapidamente os nutrientes oficiais da Tabela TACO (NEPA/UNICAMP) por 100 g de parte comestível, sem cadastro e direto no navegador.</p>
-
-        <form id="search-form" class="search-box-primary" role="search" aria-label="Pesquisar alimentos na TACO">
-          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <label for="search-input" class="sr-only">Nome do alimento</label>
-          <input
-            type="search"
-            id="search-input"
-            name="q"
-            placeholder="Ex.: arroz integral, frango grelhado, feijão carioca, banana…"
-            autocomplete="off"
-            value="${escapeHtml(state.query)}"
-          >
-          <button type="submit" class="btn btn-primary">Pesquisar</button>
-        </form>
-
-        <div class="hero-stats">
-          <span class="hero-stat"><strong>${meta?.total_foods || 597}</strong> alimentos oficiais</span>
-          <span class="hero-stat"><strong>${categories.length}</strong> grupos alimentares</span>
-          <span class="hero-stat"><strong>100%</strong> local e gratuito</span>
-        </div>
+    <div class="search-shell">
+      <!-- Mobile-only search & category chips -->
+      <div class="mobile-search-box">
+        <label for="mobile-search-input" class="sr-only">Buscar alimentos</label>
+        <input
+          type="search"
+          id="mobile-search-input"
+          placeholder="Buscar em ${meta?.total_foods || 597} alimentos"
+          autocomplete="off"
+          value="${escapeHtml(state.query)}"
+        >
       </div>
-    </div>
+      <div class="mobile-category-chips" role="tablist" aria-label="Filtrar por grupo alimentar">
+        ${mobileChipsHtml}
+      </div>
 
-    <div class="container search-workspace">
-      <div class="filter-toolbar">
-        <div class="filter-group">
-          <label for="filter-category" class="sr-only">Filtrar por categoria</label>
-          <select id="filter-category" class="select-field" aria-label="Filtrar por categoria">
-            <option value="">Todas as categorias</option>
-            ${catOptions}
-          </select>
-
-          <label for="filter-preparation" class="sr-only">Filtrar por modo de preparo</label>
-          <select id="filter-preparation" class="select-field" aria-label="Filtrar por modo de preparo">
-            <option value="">Todos os preparos</option>
-            ${prepOptions}
-          </select>
-
-          <button type="button" id="clear-filters-btn" class="btn btn-ghost btn-sm hidden">
-            Limpar filtros
+      <!-- Left Group Sidebar (Desktop) -->
+      <aside class="group-sidebar" aria-label="Grupos alimentares">
+        <div class="group-list" id="group-list">
+          <button
+            type="button"
+            class="group-item${!state.category ? ' active' : ''}"
+            data-cat=""
+            aria-pressed="${!state.category}"
+          >
+            ${icon('layout-grid', { size: 17, strokeWidth: 1.9 })}
+            <span>Todos os grupos</span>
           </button>
+          ${groupItemsHtml}
         </div>
+        <div class="group-more-hint" id="group-more-hint">mais grupos abaixo</div>
+      </aside>
 
-        <div class="toolbar-right">
-          <span id="search-result-count" class="result-count" aria-live="polite"></span>
-          <div class="view-toggle" role="group" aria-label="Modo de visualização">
-            <button type="button" id="view-cards-btn" class="${state.viewMode === 'cards' ? 'active' : ''}" title="Visualizar em cards" aria-label="Visualizar em cards" aria-pressed="${state.viewMode === 'cards'}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-                <rect x="14" y="14" width="7" height="7" rx="1"></rect>
-              </svg>
-            </button>
-            <button type="button" id="view-table-btn" class="${state.viewMode === 'table' ? 'active' : ''}" title="Visualizar em tabela" aria-label="Visualizar em tabela" aria-pressed="${state.viewMode === 'table'}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <line x1="3" y1="6" x2="21" y2="6"></line>
-                <line x1="3" y1="12" x2="21" y2="12"></line>
-                <line x1="3" y1="18" x2="21" y2="18"></line>
-              </svg>
-            </button>
+      <!-- Center Food Table -->
+      <div class="search-center">
+        <div class="search-center-bar">
+          <div class="search-center-meta">
+            <span>Valores por 100 g de parte comestível</span>
+            <span id="search-result-count" class="sr-only" aria-live="polite"></span>
+          </div>
+          <div class="search-center-controls">
+            <button type="button" id="search-clear-btn" class="search-clear-link hidden">Limpar filtros</button>
+            <label for="filter-preparation" class="sr-only">Filtrar por preparo</label>
+            <select id="filter-preparation" class="select-field" aria-label="Filtrar por preparo">
+              <option value="">Qualquer preparo</option>
+              ${prepOptions}
+            </select>
           </div>
         </div>
+
+        <div id="search-results-area"></div>
       </div>
 
-      <div id="search-results-area"></div>
+      <!-- Right Sticky Detail Panel -->
+      <aside class="search-detail-panel" aria-label="Detalhes nutricionais do alimento selecionado">
+        <div class="detail-sticky" id="search-detail-area"></div>
+      </aside>
     </div>
   `;
 
-  const searchInput = containerEl.querySelector('#search-input');
-  const searchForm = containerEl.querySelector('#search-form');
-  const catSelect = containerEl.querySelector('#filter-category');
+  // Bind group sidebar buttons
+  containerEl.querySelectorAll('[data-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.category = btn.dataset.cat;
+      state.visibleCount = PAGE_SIZE;
+      updateActiveCategoryUI();
+      renderResults();
+    });
+  });
+
+  // Bind mobile category chips
+  containerEl.querySelectorAll('[data-mobile-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.category = btn.dataset.mobileCat;
+      state.visibleCount = PAGE_SIZE;
+      updateActiveCategoryUI();
+      renderResults();
+    });
+  });
+
+  // Hide "mais grupos abaixo" when scrolled to bottom
+  const groupList = containerEl.querySelector('#group-list');
+  const moreHint = containerEl.querySelector('#group-more-hint');
+  const updateMoreHint = () => {
+    if (!groupList || !moreHint) return;
+    const hasOverflow = groupList.scrollHeight > groupList.clientHeight + 6;
+    const atBottom = groupList.scrollTop + groupList.clientHeight >= groupList.scrollHeight - 8;
+    moreHint.classList.toggle('hidden', !hasOverflow || atBottom);
+  };
+  groupList?.addEventListener('scroll', updateMoreHint);
+  window.addEventListener('resize', updateMoreHint);
+  requestAnimationFrame(updateMoreHint);
+
+  // Mobile search input
+  const mobileInput = containerEl.querySelector('#mobile-search-input');
+  if (mobileInput) {
+    const debouncedMobile = debounce(() => {
+      state.query = mobileInput.value;
+      state.visibleCount = PAGE_SIZE;
+      syncHeaderSearchInput();
+      renderResults();
+    }, 120);
+    mobileInput.addEventListener('input', debouncedMobile);
+  }
+
+  // Preparation dropdown
   const prepSelect = containerEl.querySelector('#filter-preparation');
-  const clearBtn = containerEl.querySelector('#clear-filters-btn');
-  const cardsBtn = containerEl.querySelector('#view-cards-btn');
-  const tableBtn = containerEl.querySelector('#view-table-btn');
+  if (prepSelect) {
+    prepSelect.value = state.preparation;
+    prepSelect.addEventListener('change', () => {
+      state.preparation = prepSelect.value;
+      state.visibleCount = PAGE_SIZE;
+      renderResults();
+    });
+  }
 
-  catSelect.value = state.category;
-  prepSelect.value = state.preparation;
+  // Clear filters button
+  containerEl.querySelector('#search-clear-btn')?.addEventListener('click', clearFilters);
+}
 
-  const debouncedSearch = debounce(() => {
-    state.query = searchInput.value;
-    state.visibleCount = PAGE_SIZE;
-    renderResults();
-  }, 120);
-
-  searchInput.addEventListener('input', debouncedSearch);
-
-  searchForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    state.query = searchInput.value;
-    state.visibleCount = PAGE_SIZE;
-    renderResults();
+function updateActiveCategoryUI() {
+  containerEl.querySelectorAll('[data-cat]').forEach((btn) => {
+    const active = btn.dataset.cat === state.category;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
-
-  catSelect.addEventListener('change', () => {
-    state.category = catSelect.value;
-    state.visibleCount = PAGE_SIZE;
-    renderResults();
-  });
-
-  prepSelect.addEventListener('change', () => {
-    state.preparation = prepSelect.value;
-    state.visibleCount = PAGE_SIZE;
-    renderResults();
-  });
-
-  clearBtn.addEventListener('click', () => {
-    state.query = '';
-    state.category = '';
-    state.preparation = '';
-    state.visibleCount = PAGE_SIZE;
-    searchInput.value = '';
-    catSelect.value = '';
-    prepSelect.value = '';
-    renderResults();
-    searchInput.focus();
-  });
-
-  cardsBtn.addEventListener('click', () => {
-    state.viewMode = 'cards';
-    cardsBtn.classList.add('active');
-    cardsBtn.setAttribute('aria-pressed', 'true');
-    tableBtn.classList.remove('active');
-    tableBtn.setAttribute('aria-pressed', 'false');
-    renderResults();
-  });
-
-  tableBtn.addEventListener('click', () => {
-    state.viewMode = 'table';
-    tableBtn.classList.add('active');
-    tableBtn.setAttribute('aria-pressed', 'true');
-    cardsBtn.classList.remove('active');
-    cardsBtn.setAttribute('aria-pressed', 'false');
-    renderResults();
+  containerEl.querySelectorAll('[data-mobile-cat]').forEach((btn) => {
+    const active = btn.dataset.mobileCat === state.category;
+    btn.classList.toggle('active', active);
   });
 }
 
+function clearFilters() {
+  state.query = '';
+  state.category = '';
+  state.preparation = '';
+  state.visibleCount = PAGE_SIZE;
+  syncHeaderSearchInput();
+  syncMobileSearchInput();
+  const prepSelect = containerEl?.querySelector('#filter-preparation');
+  if (prepSelect) prepSelect.value = '';
+  updateActiveCategoryUI();
+  renderResults();
+}
+
+function formatTableCell(val, decimals = 1) {
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return { text: formatNumber(val, decimals), muted: false, title: '' };
+  }
+  if (val === 'Tr') {
+    return { text: 'Tr', muted: true, title: SPECIAL_VALUE_LABELS.Tr.description };
+  }
+  if (val === '*') {
+    return { text: '*', muted: true, title: SPECIAL_VALUE_LABELS['*'].description };
+  }
+  if (val === 'NA') {
+    return { text: '–', muted: true, title: `NA — ${SPECIAL_VALUE_LABELS.NA.description}` };
+  }
+  return { text: '–', muted: true, title: SPECIAL_VALUE_LABELS.missing.description };
+}
+
 function renderResults() {
-  const resultsArea = containerEl.querySelector('#search-results-area');
-  const countEl = containerEl.querySelector('#search-result-count');
-  const clearBtn = containerEl.querySelector('#clear-filters-btn');
+  const resultsArea = containerEl?.querySelector('#search-results-area');
+  const countEl = containerEl?.querySelector('#search-result-count');
+  const clearBtn = containerEl?.querySelector('#search-clear-btn');
+  if (!resultsArea) return;
 
   const hasFilters = Boolean(state.query.trim() || state.category || state.preparation);
-  clearBtn.classList.toggle('hidden', !hasFilters);
+  clearBtn?.classList.toggle('hidden', !hasFilters);
 
   const matches = searchFoods({
     query: state.query,
@@ -212,47 +349,132 @@ function renderResults() {
     preparation: state.preparation,
   });
 
-  countEl.textContent = `${matches.length} ${matches.length === 1 ? 'alimento encontrado' : 'alimentos encontrados'}`;
+  if (countEl) {
+    countEl.textContent = `${matches.length} ${matches.length === 1 ? 'alimento encontrado' : 'alimentos encontrados'}`;
+  }
 
   if (matches.length === 0) {
     resultsArea.innerHTML = `
-      <div class="empty-state">
-        <div class="empty-state-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-        </div>
+      <div class="empty-state" style="margin:0 1rem;">
+        <div class="empty-state-icon">${icon('search', { size: 22 })}</div>
         <h3>Nenhum alimento encontrado</h3>
-        <p>Tente buscar com termos mais amplos, verificar a grafia ou remover o filtro de categoria e preparo.</p>
-        <button type="button" class="btn btn-secondary" id="empty-clear-btn">Limpar filtros</button>
+        <p>Tente buscar com outros termos ou remova o filtro de grupo alimentar e preparo.</p>
+        <button type="button" class="btn btn-secondary btn-sm" id="empty-clear-btn">Limpar filtros</button>
       </div>
     `;
-    resultsArea.querySelector('#empty-clear-btn')?.addEventListener('click', () => {
-      containerEl.querySelector('#clear-filters-btn')?.click();
-    });
+    resultsArea.querySelector('#empty-clear-btn')?.addEventListener('click', clearFilters);
     return;
+  }
+
+  // Ensure selected food is in view when current selection doesn't exist
+  if (!state.selectedFoodId || !getFoodById(state.selectedFoodId)) {
+    state.selectedFoodId = matches[0].id;
+    renderDetailPanel();
   }
 
   const visible = matches.slice(0, state.visibleCount);
   const remaining = matches.length - visible.length;
 
-  const contentHtml = state.viewMode === 'cards' ? buildCardsHtml(visible) : buildTableHtml(visible);
+  // Max protein in visible rows for mini proportional bars
+  const maxProt = Math.max(
+    1,
+    ...visible.map((f) => (typeof f.nutrients.protein_g === 'number' ? f.nutrients.protein_g : 0))
+  );
+
+  const rowsHtml = visible
+    .map((food) => {
+      const n = food.nutrients;
+      const isSelected = food.id === state.selectedFoodId;
+      const kcal = formatTableCell(n.energy_kcal, 1);
+      const prot = formatTableCell(n.protein_g, 1);
+      const carb = formatTableCell(n.carbohydrates_g, 1);
+      const fat = formatTableCell(n.lipids_g, 1);
+      const fiber = formatTableCell(n.fiber_g, 1);
+      const protPct =
+        typeof n.protein_g === 'number' && n.protein_g > 0
+          ? Math.max(4, Math.min(100, (n.protein_g / maxProt) * 100))
+          : 0;
+
+      return `
+        <tr class="${isSelected ? 'selected' : ''}" data-food-row="${escapeHtml(food.id)}" tabindex="0" aria-selected="${isSelected}">
+          <td>
+            <div class="food-row-cell">
+              ${foodIconChip(food.category, 'md')}
+              <span class="food-row-name">${escapeHtml(food.name)}</span>
+            </div>
+          </td>
+          <td class="num col-kcal${kcal.muted ? ' num-muted' : ''}"${kcal.title ? ` title="${escapeHtml(kcal.title)}"` : ''}>${escapeHtml(kcal.text)}</td>
+          <td class="col-prot-bar" aria-hidden="true">
+            <span class="prot-mini-track"><span class="prot-mini-fill" style="width:${protPct.toFixed(1)}%"></span></span>
+          </td>
+          <td class="num col-macro${prot.muted ? ' num-muted' : ''}"${prot.title ? ` title="${escapeHtml(prot.title)}"` : ''}>${escapeHtml(prot.text)}</td>
+          <td class="num col-macro${carb.muted ? ' num-muted' : ''}"${carb.title ? ` title="${escapeHtml(carb.title)}"` : ''}>${escapeHtml(carb.text)}</td>
+          <td class="num col-macro${fat.muted ? ' num-muted' : ''}"${fat.title ? ` title="${escapeHtml(fat.title)}"` : ''}>${escapeHtml(fat.text)}</td>
+          <td class="num col-macro${fiber.muted ? ' num-muted' : ''}"${fiber.title ? ` title="${escapeHtml(fiber.title)}"` : ''}>${escapeHtml(fiber.text)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
   const loadMoreHtml =
     remaining > 0
       ? `
-      <div class="load-more-wrap">
-        <span class="load-more-info">Mostrando ${visible.length} de ${matches.length} alimentos</span>
-        <button type="button" class="btn btn-secondary" id="load-more-btn">
-          Carregar mais (${Math.min(remaining, PAGE_SIZE)})
-        </button>
-      </div>`
+        <div class="load-more-wrap">
+          <span class="load-more-info">Mostrando ${visible.length} de ${matches.length} alimentos</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="load-more-btn">
+            Carregar mais (${Math.min(remaining, PAGE_SIZE)})
+          </button>
+        </div>
+      `
       : matches.length > PAGE_SIZE
         ? `<div class="load-more-wrap"><span class="load-more-info">Todos os ${matches.length} alimentos exibidos.</span></div>`
         : '';
 
-  resultsArea.innerHTML = contentHtml + loadMoreHtml;
-  bindResultActions(resultsArea);
+  resultsArea.innerHTML = `
+    <div class="food-table-wrap">
+      <table class="food-table" aria-label="Lista de alimentos da Tabela TACO">
+        <thead>
+          <tr>
+            <th>Alimento</th>
+            <th class="num">kcal</th>
+            <th class="col-prot-bar" aria-label="Indicador de proteínas"></th>
+            <th class="num">Prot. (g)</th>
+            <th class="num">Carb. (g)</th>
+            <th class="num">Gord. (g)</th>
+            <th class="num">Fibra (g)</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+    ${loadMoreHtml}
+  `;
+
+  resultsArea.querySelectorAll('[data-food-row]').forEach((row) => {
+    const selectRow = () => {
+      state.selectedFoodId = row.dataset.foodRow;
+      resultsArea.querySelectorAll('[data-food-row].selected').forEach((r) => {
+        r.classList.remove('selected');
+        r.setAttribute('aria-selected', 'false');
+      });
+      row.classList.add('selected');
+      row.setAttribute('aria-selected', 'true');
+      renderDetailPanel();
+
+      // On mobile, smoothly scroll the detail panel into view when tapping a food
+      if (window.innerWidth <= 720) {
+        containerEl.querySelector('.search-detail-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    };
+
+    row.addEventListener('click', selectRow);
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectRow();
+      }
+    });
+  });
 
   resultsArea.querySelector('#load-more-btn')?.addEventListener('click', () => {
     state.visibleCount += PAGE_SIZE;
@@ -260,129 +482,186 @@ function renderResults() {
   });
 }
 
-function buildCardsHtml(foods) {
-  return `
-    <div class="food-grid">
-      ${foods
-        .map((food) => {
-          const n = food.nutrients;
-          return `
-            <article class="food-card">
-              <div class="food-card-top">
-                <div class="food-card-badges">
-                  <span class="badge badge-category">${escapeHtml(food.category)}</span>
-                  ${food.preparation ? `<span class="badge badge-prep">${escapeHtml(capitalize(food.preparation))}</span>` : ''}
-                </div>
-                <button type="button" class="table-food-name food-card-title" data-action="details" data-id="${escapeHtml(food.id)}">
-                  ${escapeHtml(food.name)}
-                </button>
-              </div>
+function buildMacroBarHtml(macroDist) {
+  if (!macroDist.available) {
+    return `
+      <div class="macro-bar-section">
+        <span class="macro-bar-title">De onde vem a energia (estimativa 4-4-9)</span>
+        <div class="macro-bar-empty">Proporção indisponível: um ou mais macronutrientes possuem dado ausente, traço (Tr) ou em reavaliação (*) na TACO.</div>
+      </div>
+    `;
+  }
 
-              <div class="food-card-macros" aria-label="Valores por 100 g">
-                <div class="macro-mini">
-                  <span class="macro-mini-label">kcal</span>
-                  <span class="macro-mini-val kcal">${formatRawValueHtml(n.energy_kcal, '', 1)}</span>
-                </div>
-                <div class="macro-mini">
-                  <span class="macro-mini-label">Carb.</span>
-                  <span class="macro-mini-val">${formatRawValueHtml(n.carbohydrates_g, 'g', 1)}</span>
-                </div>
-                <div class="macro-mini">
-                  <span class="macro-mini-label">Prot.</span>
-                  <span class="macro-mini-val">${formatRawValueHtml(n.protein_g, 'g', 1)}</span>
-                </div>
-                <div class="macro-mini">
-                  <span class="macro-mini-label">Lip.</span>
-                  <span class="macro-mini-val">${formatRawValueHtml(n.lipids_g, 'g', 1)}</span>
-                </div>
-                <div class="macro-mini">
-                  <span class="macro-mini-label">Fibra</span>
-                  <span class="macro-mini-val">${formatRawValueHtml(n.fiber_g, 'g', 1)}</span>
-                </div>
-              </div>
-
-              <div class="food-card-footer">
-                <span class="food-card-ref">Por 100 g · TACO #${food.taco_id}</span>
-                <div class="food-card-actions">
-                  <button type="button" class="btn btn-ghost btn-sm" data-action="compare" data-id="${escapeHtml(food.id)}" title="Comparar alimento">
-                    Comparar
-                  </button>
-                  <button type="button" class="btn btn-secondary btn-sm" data-action="details" data-id="${escapeHtml(food.id)}">
-                    Detalhes
-                  </button>
-                </div>
-              </div>
-            </article>
-          `;
-        })
-        .join('')}
-    </div>
-  `;
-}
-
-function buildTableHtml(foods) {
-  return `
-    <div class="table-wrap search-table-wrap">
-      <table class="data-table search-table">
-        <thead>
-          <tr>
-            <th>Alimento (por 100 g)</th>
-            <th class="num">Calorias</th>
-            <th class="num">Carb. (g)</th>
-            <th class="num">Prot. (g)</th>
-            <th class="num">Lip. (g)</th>
-            <th class="num">Fibras (g)</th>
-            <th class="num">Ações</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${foods
-            .map((food) => {
-              const n = food.nutrients;
-              return `
-                <tr>
-                  <td class="search-table-name">
-                    <button type="button" class="table-food-name" data-action="details" data-id="${escapeHtml(food.id)}">
-                      ${escapeHtml(food.name)}
-                    </button>
-                    <span class="table-food-sub">${escapeHtml(food.category)}${food.preparation ? ` · ${escapeHtml(capitalize(food.preparation))}` : ''} · TACO #${food.taco_id}</span>
-                  </td>
-                  <td class="num" data-label="Calorias"><strong>${formatRawValueHtml(n.energy_kcal, 'kcal', 1)}</strong></td>
-                  <td class="num" data-label="Carb.">${formatRawValueHtml(n.carbohydrates_g, '', 1)}</td>
-                  <td class="num" data-label="Prot.">${formatRawValueHtml(n.protein_g, '', 1)}</td>
-                  <td class="num" data-label="Lip.">${formatRawValueHtml(n.lipids_g, '', 1)}</td>
-                  <td class="num" data-label="Fibras">${formatRawValueHtml(n.fiber_g, '', 1)}</td>
-                  <td class="num search-table-actions-cell">
-                    <div class="item-actions-cell">
-                      <button type="button" class="btn btn-ghost btn-sm" data-action="compare" data-id="${escapeHtml(food.id)}">Comparar</button>
-                      <button type="button" class="btn btn-secondary btn-sm" data-action="details" data-id="${escapeHtml(food.id)}">Ver</button>
-                    </div>
-                  </td>
-                </tr>
-              `;
-            })
-            .join('')}
-        </tbody>
-      </table>
-    </div>
-  `;
-}
-
-function bindResultActions(root) {
-  root.querySelectorAll('[data-action="details"]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const food = getFoodById(btn.dataset.id);
-      if (food) openFoodDetailModal(food);
-    });
+  const byKey = {};
+  macroDist.items.forEach((it) => {
+    byKey[it.key] = it;
   });
 
-  root.querySelectorAll('[data-action="compare"]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const food = getFoodById(btn.dataset.id);
-      if (food && callbacks.onCompareFood) {
-        callbacks.onCompareFood(food);
-      }
-    });
+  const p = byKey.protein_g || { pctKcal: 0 };
+  const c = byKey.carbohydrates_g || { pctKcal: 0 };
+  const l = byKey.lipids_g || { pctKcal: 0 };
+
+  return `
+    <div class="macro-bar-section">
+      <span class="macro-bar-title">De onde vem a energia (estimativa 4-4-9)</span>
+      <div class="macro-stacked-bar" role="img" aria-label="Proteínas ${Math.round(p.pctKcal)}%, Carboidratos ${Math.round(c.pctKcal)}%, Gorduras ${Math.round(l.pctKcal)}%">
+        ${p.pctKcal > 0 ? `<div class="macro-seg macro-seg-protein" style="width:${p.pctKcal.toFixed(1)}%"></div>` : ''}
+        ${c.pctKcal > 0 ? `<div class="macro-seg macro-seg-carb" style="width:${c.pctKcal.toFixed(1)}%"></div>` : ''}
+        ${l.pctKcal > 0 ? `<div class="macro-seg macro-seg-lipid" style="width:${l.pctKcal.toFixed(1)}%"></div>` : ''}
+      </div>
+      <div class="macro-legend-row">
+        <div class="macro-legend-item">
+          <span class="macro-legend-dot protein"></span>
+          <span class="macro-legend-text"><span>Proteínas</span><strong>${Math.round(p.pctKcal)}%</strong></span>
+        </div>
+        <div class="macro-legend-item">
+          <span class="macro-legend-dot carb"></span>
+          <span class="macro-legend-text"><span>Carboidratos</span><strong>${Math.round(c.pctKcal)}%</strong></span>
+        </div>
+        <div class="macro-legend-item">
+          <span class="macro-legend-dot lipid"></span>
+          <span class="macro-legend-text"><span>Gorduras</span><strong>${Math.round(l.pctKcal)}%</strong></span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderDetailPanel() {
+  const detailArea = containerEl?.querySelector('#search-detail-area');
+  if (!detailArea) return;
+
+  const food = state.selectedFoodId ? getFoodById(state.selectedFoodId) : null;
+  if (!food) {
+    detailArea.innerHTML = `
+      <div class="empty-state">
+        <p style="margin:0;">Selecione um alimento na lista para visualizar seus dados nutricionais.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const grams = state.portionGrams;
+  const calced = calculateFoodNutrients(food, grams, [
+    'energy_kcal',
+    'protein_g',
+    'carbohydrates_g',
+    'lipids_g',
+    'fiber_g',
+  ]);
+
+  const macroDist = calculateMacroDistribution(calced, 1);
+
+  const energyDisplay =
+    calced.energy_kcal?.status === 'numeric'
+      ? `<strong>${escapeHtml(formatNumber(calced.energy_kcal.value, 0))}</strong><span>kcal</span>`
+      : `<strong>–</strong><span>${escapeHtml(calced.energy_kcal?.status === 'trace' ? 'Tr' : 'Indisp.')}</span>`;
+
+  detailArea.innerHTML = `
+    <div class="nutrition-label-card">
+      <h2 class="nl-title">${escapeHtml(food.name)}</h2>
+      <p class="nl-portion" id="detail-portion-label">Porção de ${escapeHtml(formatNumber(grams, 0))} g</p>
+
+      <div class="nl-rule-thick" aria-hidden="true"></div>
+
+      <div class="nl-energy-row">
+        <span class="nl-energy-label">Energia</span>
+        <div class="nl-energy-val" id="detail-energy-val">${energyDisplay}</div>
+      </div>
+
+      <div class="nl-rows">
+        <div class="nl-row">
+          <span class="nl-row-label">Proteínas</span>
+          <span class="nl-row-val" id="detail-prot-val">${formatCalcValueHtml(calced.protein_g, 'g', 1)}</span>
+        </div>
+        <div class="nl-row">
+          <span class="nl-row-label">Carboidratos</span>
+          <span class="nl-row-val" id="detail-carb-val">${formatCalcValueHtml(calced.carbohydrates_g, 'g', 1)}</span>
+        </div>
+        <div class="nl-row">
+          <span class="nl-row-label">Gorduras totais</span>
+          <span class="nl-row-val" id="detail-lipid-val">${formatCalcValueHtml(calced.lipids_g, 'g', 1)}</span>
+        </div>
+        <div class="nl-row">
+          <span class="nl-row-label">Fibra alimentar</span>
+          <span class="nl-row-val" id="detail-fiber-val">${formatCalcValueHtml(calced.fiber_g, 'g', 1)}</span>
+        </div>
+      </div>
+
+      <button type="button" class="nl-full-link" id="detail-full-modal-btn">
+        ${icon('info-circle', { size: 14 })}
+        <span>Ver tabela completa (minerais, vitaminas…)</span>
+      </button>
+    </div>
+
+    <div id="detail-macro-bar">${buildMacroBarHtml(macroDist)}</div>
+
+    <div class="detail-qty-row">
+      <label for="detail-qty-input">Quantidade (g)</label>
+      <input
+        type="number"
+        id="detail-qty-input"
+        class="input-field detail-qty-input"
+        min="0"
+        max="5000"
+        step="1"
+        value="${escapeHtml(String(grams))}"
+      >
+    </div>
+
+    <div class="detail-actions">
+      <button type="button" class="btn btn-primary btn-lg btn-block" id="detail-add-plan-btn">
+        ${icon('plus', { size: 18 })}
+        <span>Adicionar ao plano</span>
+      </button>
+      <button type="button" class="btn btn-secondary btn-lg btn-block btn-compare-secondary" id="detail-compare-btn">
+        ${icon('arrows-left-right', { size: 17 })}
+        <span>Comparar com outro</span>
+      </button>
+    </div>
+
+    <p class="detail-source-note">Fonte: TACO, 4ª ed., NEPA/UNICAMP (2011)</p>
+  `;
+
+  // Live portion scaler without losing input focus
+  const qtyInput = detailArea.querySelector('#detail-qty-input');
+  qtyInput?.addEventListener('input', () => {
+    state.portionGrams = parseGrams(qtyInput.value);
+    const updated = calculateFoodNutrients(food, state.portionGrams, [
+      'energy_kcal',
+      'protein_g',
+      'carbohydrates_g',
+      'lipids_g',
+      'fiber_g',
+    ]);
+    const updatedMacroDist = calculateMacroDistribution(updated, 1);
+
+    detailArea.querySelector('#detail-portion-label').textContent = `Porção de ${formatNumber(state.portionGrams, 0)} g`;
+    detailArea.querySelector('#detail-energy-val').innerHTML =
+      updated.energy_kcal?.status === 'numeric'
+        ? `<strong>${escapeHtml(formatNumber(updated.energy_kcal.value, 0))}</strong><span>kcal</span>`
+        : `<strong>–</strong><span>${escapeHtml(updated.energy_kcal?.status === 'trace' ? 'Tr' : 'Indisp.')}</span>`;
+    detailArea.querySelector('#detail-prot-val').innerHTML = formatCalcValueHtml(updated.protein_g, 'g', 1);
+    detailArea.querySelector('#detail-carb-val').innerHTML = formatCalcValueHtml(updated.carbohydrates_g, 'g', 1);
+    detailArea.querySelector('#detail-lipid-val').innerHTML = formatCalcValueHtml(updated.lipids_g, 'g', 1);
+    detailArea.querySelector('#detail-fiber-val').innerHTML = formatCalcValueHtml(updated.fiber_g, 'g', 1);
+    detailArea.querySelector('#detail-macro-bar').innerHTML = buildMacroBarHtml(updatedMacroDist);
+  });
+
+  detailArea.querySelector('#detail-full-modal-btn')?.addEventListener('click', () => {
+    openFoodDetailModal(food);
+  });
+
+  detailArea.querySelector('#detail-add-plan-btn')?.addEventListener('click', () => {
+    if (callbacks.onAddFoodToPlan) {
+      callbacks.onAddFoodToPlan(food, state.portionGrams || 100);
+    }
+  });
+
+  detailArea.querySelector('#detail-compare-btn')?.addEventListener('click', () => {
+    if (callbacks.onCompareFood) {
+      callbacks.onCompareFood(food);
+    }
   });
 }
 
@@ -391,12 +670,10 @@ export function openFoodDetailModal(food) {
   const n = food.nutrients;
 
   const groupsHtml = NUTRIENT_GROUPS.map((group) => {
-    // Skip optional groups (fatty acids, amino acids) if this food has no data for them
     const entries = group.nutrients.filter((meta) => {
       if (!group.optional) return true;
       return Object.prototype.hasOwnProperty.call(n, meta.key) && n[meta.key] !== null && n[meta.key] !== undefined;
     });
-
     if (entries.length === 0) return '';
 
     return `
@@ -420,35 +697,16 @@ export function openFoodDetailModal(food) {
 
   const bodyHtml = `
     <div class="notice-banner notice-info">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <circle cx="12" cy="12" r="10"></circle>
-        <line x1="12" y1="16" x2="12" y2="12"></line>
-        <line x1="12" y1="8" x2="12.01" y2="8"></line>
-      </svg>
-      <span>Todos os valores abaixo correspondem a <strong>100 g de parte comestível</strong> do alimento segundo a Tabela TACO (NEPA/UNICAMP).</span>
+      ${icon('info-circle', { size: 17 })}
+      <span>Todos os valores abaixo correspondem a <strong>100 g de parte comestível</strong> segundo a Tabela TACO (NEPA/UNICAMP).</span>
     </div>
 
     <div class="detail-highlights">
-      <div class="detail-highlight-box">
-        <div class="lbl">Calorias</div>
-        <div class="val">${formatRawValueHtml(n.energy_kcal, 'kcal', 1)}</div>
-      </div>
-      <div class="detail-highlight-box">
-        <div class="lbl">Carboidratos</div>
-        <div class="val">${formatRawValueHtml(n.carbohydrates_g, 'g', 1)}</div>
-      </div>
-      <div class="detail-highlight-box">
-        <div class="lbl">Proteínas</div>
-        <div class="val">${formatRawValueHtml(n.protein_g, 'g', 1)}</div>
-      </div>
-      <div class="detail-highlight-box">
-        <div class="lbl">Lipídios</div>
-        <div class="val">${formatRawValueHtml(n.lipids_g, 'g', 1)}</div>
-      </div>
-      <div class="detail-highlight-box">
-        <div class="lbl">Fibras</div>
-        <div class="val">${formatRawValueHtml(n.fiber_g, 'g', 1)}</div>
-      </div>
+      <div class="detail-highlight-box"><div class="lbl">Calorias</div><div class="val">${formatRawValueHtml(n.energy_kcal, 'kcal', 1)}</div></div>
+      <div class="detail-highlight-box"><div class="lbl">Carboidratos</div><div class="val">${formatRawValueHtml(n.carbohydrates_g, 'g', 1)}</div></div>
+      <div class="detail-highlight-box"><div class="lbl">Proteínas</div><div class="val">${formatRawValueHtml(n.protein_g, 'g', 1)}</div></div>
+      <div class="detail-highlight-box"><div class="lbl">Lipídios</div><div class="val">${formatRawValueHtml(n.lipids_g, 'g', 1)}</div></div>
+      <div class="detail-highlight-box"><div class="lbl">Fibras</div><div class="val">${formatRawValueHtml(n.fiber_g, 'g', 1)}</div></div>
     </div>
 
     ${groupsHtml}
@@ -463,7 +721,7 @@ export function openFoodDetailModal(food) {
   `;
 
   const subtitleHtml = `
-    <div class="food-card-badges" style="margin-bottom:0;margin-top:0.35rem;">
+    <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:0.35rem;">
       <span class="badge badge-category">${escapeHtml(food.category)}</span>
       ${food.preparation ? `<span class="badge badge-prep">${escapeHtml(capitalize(food.preparation))}</span>` : ''}
       <span class="badge badge-info">TACO #${food.taco_id}</span>
@@ -471,8 +729,8 @@ export function openFoodDetailModal(food) {
   `;
 
   const footerHtml = `
-    <button type="button" class="btn btn-secondary" data-modal-action="compare">Comparar este alimento</button>
-    <button type="button" class="btn btn-primary" data-modal-action="add-plan">Adicionar ao plano</button>
+    <button type="button" class="btn btn-secondary" data-modal-action="compare">${icon('arrows-left-right', { size: 15 })} Comparar</button>
+    <button type="button" class="btn btn-primary" data-modal-action="add-plan">${icon('plus', { size: 15 })} Adicionar ao plano</button>
     <button type="button" class="btn btn-ghost" data-modal-close>Fechar</button>
   `;
 
@@ -488,13 +746,8 @@ export function openFoodDetailModal(food) {
       });
       modalEl.querySelector('[data-modal-action="add-plan"]')?.addEventListener('click', () => {
         callbacks.closeModal();
-        if (callbacks.onAddFoodToPlan) callbacks.onAddFoodToPlan(food);
+        if (callbacks.onAddFoodToPlan) callbacks.onAddFoodToPlan(food, state.portionGrams || 100);
       });
     },
   });
-}
-
-export function focusSearchInput() {
-  const input = containerEl?.querySelector('#search-input');
-  if (input) input.focus();
 }
